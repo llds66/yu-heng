@@ -1,0 +1,57 @@
+{
+  "name": "Yuheng",
+  "id": "com.lldsss.yuheng",
+  "version": "0.1.0",
+  "build": 1,
+  "updater": {
+    "github": "llds66/yu-heng",
+    "publicKey": "F4eaBxPAaDXzN/ffCf+wrklSNKkP+iV8BpUq4zQ445E="
+  },
+  "singleInstance": true,
+  "theme": "src/theme/theme.json",
+  "appearance": "system",
+  "locales": [
+    "zh-CN"
+  ],
+  "application": {
+    "quitMode": "explicit"
+  },
+  "capabilities": {
+    "application": true,
+    "openUrl": { "schemes": ["https"] },
+    "windows": {
+      "kinds": [
+        "popup"
+      ],
+      "max": 1
+    },
+    "homeDir": true,
+    "fs": {
+      "read": [
+        "${homeDir}/.codex"
+      ]
+    },
+    "process": {
+      "env": [
+        "CODEX_HOME"
+      ]
+    },
+    "network": {
+      "http": [
+        {
+          "host": "chatgpt.com",
+          "schemes": [
+            "https"
+          ],
+          "port": 443,
+          "methods": [
+            "GET"
+          ],
+          "paths": [
+            "/backend-api/wham/usage"
+          ]
+        }
+      ]
+    }
+  }
+}

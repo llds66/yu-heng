@@ -1,0 +1,6 @@
+.nsh/
+target/
+dev/
+AGENTS.md
+.archify/
+*.secret

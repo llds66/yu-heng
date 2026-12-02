@@ -1,0 +1,33 @@
+{
+  "cssVars": {
+    "theme": {
+      "radius": "10px"
+    },
+    "light": {
+      "popover": "#ffffff",
+      "popover-foreground": "#0a0a0a",
+      "primary": "#171717",
+      "primary-foreground": "#fafafa",
+      "secondary": "#f5f5f5",
+      "secondary-foreground": "#404040",
+      "muted": "#ededed",
+      "muted-foreground": "#666666",
+      "accent": "#f5f5f5",
+      "border": "#e5e5e5",
+      "ring": "#737373"
+    },
+    "dark": {
+      "popover": "#171717",
+      "popover-foreground": "#fafafa",
+      "primary": "#fafafa",
+      "primary-foreground": "#171717",
+      "secondary": "#262626",
+      "secondary-foreground": "#e5e5e5",
+      "muted": "#333333",
+      "muted-foreground": "#a3a3a3",
+      "accent": "#262626",
+      "border": "#333333",
+      "ring": "#a3a3a3"
+    }
+  }
+}

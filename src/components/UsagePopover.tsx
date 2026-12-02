@@ -1,0 +1,74 @@
+import { effect, keymap, signal, View } from "nsh";
+import { currentWindow } from "nsh/desktop";
+import { SettingsPage } from "../pages/settings/SettingsPage";
+import { UsagePage } from "../pages/usage/UsagePage";
+import type { UsageStyle } from "../core/types";
+import type { UsageState } from "../stores/usage";
+import type { Appearance } from "../stores/settings";
+
+// 额度浮窗属性：接收额度状态、展示样式与交互回调。
+interface UsagePopoverProps {
+  state: UsageState;
+  usageStyle: UsageStyle;
+  accountBlurred: boolean;
+  appearance: Appearance;
+  onUsageStyleChange: (style: UsageStyle) => void;
+  onAccountBlurredChange: (blurred: boolean) => void;
+  onAppearanceChange: (appearance: Appearance) => void;
+  onRefresh: () => Promise<void>;
+  onHide: () => void;
+}
+
+// 浮窗容器：管理公共外框、页面切换和可见时的计时。
+export function UsagePopover(props: UsagePopoverProps) {
+  const window = currentWindow();
+  const now = signal(Date.now());
+  const settingsOpen = signal(false);
+
+  // Esc 键触发隐藏浮窗。
+  keymap.bind("escape", () => props.onHide());
+  // 浮窗可见时每 30 秒刷新当前时间，用于更新倒计时与相对更新时间文案。
+  effect(() => {
+    if (!window.state()?.visible) {
+      settingsOpen.set(false);
+      return;
+    }
+    now.set(Date.now());
+    const timer = setInterval(() => now.set(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  });
+
+  // 保存选中的额度样式并返回首页。
+  function selectUsageStyle(style: UsageStyle) {
+    props.onUsageStyleChange(style);
+    settingsOpen.set(false);
+  }
+
+  return (
+    // 每周额度行末尾和浮窗外框各占 1px，补足对应的 10px 间距。
+    <View
+      class="flex-1 gap-[9px] overflow-hidden rounded-(--radius) border border-border bg-popover px-4 pt-4 pb-[9px]"
+      testID="usage-popover"
+    >
+      {settingsOpen() ? (
+        <SettingsPage
+          usageStyle={props.usageStyle}
+          appearance={props.appearance}
+          onAppearanceChange={props.onAppearanceChange}
+          onUsageStyleChange={selectUsageStyle}
+          onBack={() => settingsOpen.set(false)}
+        />
+      ) : (
+        <UsagePage
+          state={props.state}
+          usageStyle={props.usageStyle}
+          accountBlurred={props.accountBlurred}
+          now={now()}
+          onAccountBlurredChange={props.onAccountBlurredChange}
+          onRefresh={props.onRefresh}
+          onOpenSettings={() => settingsOpen.set(true)}
+        />
+      )}
+    </View>
+  );
+}
