@@ -1,0 +1,108 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions: {}
+
+jobs:
+  publish:
+    runs-on: windows-2025
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 校验版本和仓库
+        shell: pwsh
+        run: |
+          $config = Get-Content -Raw nsh.json | ConvertFrom-Json
+          $version = $config.version
+          if ($version -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw '版本必须是稳定版 SemVer（X.Y.Z）' }
+          if ($env:GITHUB_REF_NAME -cne "v$version") { throw 'Tag 与 nsh.json.version 不一致' }
+          if ($config.updater.github -cne $env:GITHUB_REPOSITORY) { throw '更新源与发布仓库不一致' }
+          if (-not $config.updater.publicKey) { throw '缺少更新公钥' }
+          git merge-base --is-ancestor HEAD origin/main
+          if ($LASTEXITCODE -ne 0) { throw 'Tag 指向的提交不在 main 历史中' }
+          "APP_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: 安装 NSH 0.8.0
+        shell: pwsh
+        run: |
+          $env:NSH_VERSION = 'v0.8.0'
+          Invoke-RestMethod https://nsh.dev/install.ps1 | Invoke-Expression
+          $nshBin = Join-Path $env:LOCALAPPDATA 'nsh\bin'
+          $version = & "$nshBin\nsh.exe" --version
+          if ($LASTEXITCODE -ne 0 -or $version -notmatch '^nsh 0\.8\.0(?:\s|$)') { throw 'NSH 版本不是 0.8.0' }
+          $nshBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: 安装 Inno Setup 6
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path -LiteralPath $iscc)) {
+            choco install innosetup --version=6.7.1 --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup 安装失败' }
+          }
+          if (-not (Test-Path -LiteralPath $iscc)) { throw '找不到 ISCC.exe' }
+          if ((Get-Item -LiteralPath $iscc).VersionInfo.FileMajorPart -ne 6) { throw '需要 Inno Setup 6' }
+          (Split-Path -Parent $iscc) | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          & $iscc '/?'
+          if ($LASTEXITCODE -ne 0) { throw 'ISCC 无法执行' }
+
+      - name: 类型检查
+        run: nsh check
+      - name: 运行测试
+        run: nsh test
+      - name: 打包 Windows 应用
+        run: nsh package --target windows
+
+      - name: 生成并验证更新清单
+        shell: pwsh
+        env:
+          NSH_UPDATE_SECRET: ${{ secrets.NSH_UPDATE_SECRET }}
+        run: |
+          $out = Join-Path $PWD '.nsh\out'
+          $archive = Join-Path $out "Yuheng-$env:APP_VERSION-windows-x86_64.zip"
+          $installer = Join-Path $out 'Yuheng-setup.exe'
+          foreach ($file in @($archive, $installer)) {
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf) -or (Get-Item -LiteralPath $file).Length -eq 0) { throw "缺少产物：$file" }
+          }
+          if ([string]::IsNullOrWhiteSpace($env:NSH_UPDATE_SECRET)) { throw '未配置 NSH_UPDATE_SECRET' }
+          $keyFile = Join-Path $env:RUNNER_TEMP "nsh-update-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT.secret"
+          try {
+            [IO.File]::WriteAllText($keyFile, $env:NSH_UPDATE_SECRET.Trim(), [Text.UTF8Encoding]::new($false))
+            $env:NSH_UPDATE_SECRET = $null
+            $baseUrl = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:GITHUB_REF_NAME"
+            nsh update-manifest $archive --key $keyFile --base-url $baseUrl -o $out
+            if ($LASTEXITCODE -ne 0) { throw '生成更新清单失败' }
+          } finally {
+            $env:NSH_UPDATE_SECRET = $null
+            if (Test-Path -LiteralPath $keyFile) { Remove-Item -LiteralPath $keyFile -Force }
+          }
+          node .github/scripts/verify-release.cjs $out
+          if ($LASTEXITCODE -ne 0) { throw '发布产物验证失败' }
+
+      - name: 创建草稿并发布
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $out = Join-Path $PWD '.nsh\out'
+          $names = @('Yuheng-setup.exe', "Yuheng-$env:APP_VERSION-windows-x86_64.zip", 'latest.json', 'latest.json.sig')
+          $files = @($names | ForEach-Object { Join-Path $out $_ })
+          gh release create $env:GITHUB_REF_NAME @files --draft --verify-tag --title $env:GITHUB_REF_NAME --generate-notes
+          if ($LASTEXITCODE -ne 0) { throw '创建草稿或上传产物失败' }
+          $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$env:GITHUB_REF_NAME" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or -not $release.draft) { throw '无法确认草稿 Release' }
+          foreach ($name in $names) {
+            $asset = @($release.assets | Where-Object { $_.name -ceq $name -and $_.state -eq 'uploaded' })
+            $file = Get-Item -LiteralPath (Join-Path $out $name)
+            if ($asset.Count -ne 1 -or $asset[0].size -ne $file.Length) { throw "草稿产物缺失或大小不符：$name" }
+          }
+          gh release edit $env:GITHUB_REF_NAME --draft=false
+          if ($LASTEXITCODE -ne 0) { throw '发布 Release 失败' }

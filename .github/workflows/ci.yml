@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - name: 安装 NSH 0.8.0
+        shell: pwsh
+        run: |
+          $env:NSH_VERSION = 'v0.8.0'
+          Invoke-RestMethod https://nsh.dev/install.ps1 | Invoke-Expression
+          $nshBin = Join-Path $env:LOCALAPPDATA 'nsh\bin'
+          $version = & "$nshBin\nsh.exe" --version
+          if ($LASTEXITCODE -ne 0 -or $version -notmatch '^nsh 0\.8\.0(?:\s|$)') { throw 'NSH 版本不是 0.8.0' }
+          $nshBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: 类型检查
+        run: nsh check
+      - name: 运行测试
+        run: nsh test
