@@ -777,20 +777,19 @@ test("returns to usage when choosing the current style", async () => {
   expect(app.requests()).toHaveLength(1);
 });
 
-test("scrolls settings beneath a fixed header and keeps switches local", async () => {
+test("scrolls settings beneath a fixed header and persists the update switch", async () => {
   const app = await openUsage(quotas(16, 38));
   await app.reopen();
   await app.waitFor("text:84%");
   await app.press(SETTINGS);
   const title = app.layout("text:设置")!;
   const back = app.layout(BACK)!;
-  const storage = app.storage();
   await app.scroll("id:settings-scroll", 500);
   expect(app.layout("text:设置")).toEqual(title);
   expect(app.layout(BACK)).toEqual(back);
   expect(app.shows("text:Yuheng")).toBe(true);
   expect(app.shows("text:v.0.1.0")).toBe(true);
-  expect(app.accessibility("id:settings-auto-update")?.checked).toBe("true");
+  expect(app.accessibility("id:settings-auto-update")?.checked).toBe("false");
   expect(app.accessibility("id:settings-launch-at-login")?.checked).toBe("false");
   for (const scheme of ["light", "dark"] as const) {
     await app.setColorScheme(scheme);
@@ -811,18 +810,172 @@ test("scrolls settings beneath a fixed header and keeps switches local", async (
   expect(linksLabel.y).toBeGreaterThan(app.layout("text:Yuheng")!.y);
   await app.press("id:link-github");
   await app.press("id:link-website");
-  expect(app.openedUrls()).toEqual(["https://github.com/llds66/yun-heng", "https://github.com/llds66/yun-heng"]);
+  expect(app.openedUrls()).toEqual(["https://github.com/llds66/yu-heng", "https://github.com/llds66/yu-heng"]);
   await app.press("id:settings-auto-update");
   expect(app.enabled("id:settings-launch-at-login")).toBe(false);
-  expect(app.accessibility("id:settings-auto-update")?.checked).toBe("false");
+  expect(app.accessibility("id:settings-auto-update")?.checked).toBe("true");
   expect(app.accessibility("id:settings-launch-at-login")?.checked).toBe("false");
-  expect(app.storage()).toEqual(storage);
+  await app.waitUntil(() => storedSettings(app.storage())?.autoUpdate === true);
   expect(app.requests()).toHaveLength(1);
   await app.press(BACK);
   await app.press(SETTINGS);
   await app.scroll("id:settings-scroll", 500);
   expect(app.accessibility("id:settings-auto-update")?.checked).toBe("true");
   expect(app.accessibility("id:settings-launch-at-login")?.checked).toBe("false");
+});
+
+test("checks and downloads manually while auto update is disabled, then confirms installation", async () => {
+  let checks = 0;
+  let downloads = 0;
+  let installs = 0;
+  const app = await openUsage(quotas(16, 38), undefined, undefined, {
+    nsh: { appInfo: { id: "com.lldsss.yuheng", name: "Yuheng", version: "0.1.0", build: 1, development: false } },
+    "nsh/updater": {
+      checkForUpdate: async () => { checks++; return { version: "0.2.0", url: "https://example.com/update.zip", canInstall: true, shell: false }; },
+      downloadUpdate: async () => { downloads++; },
+      installAndRestart: async () => { installs++; throw new Error("test install failure"); },
+    },
+  });
+  await app.reopen();
+  await app.waitFor("text:84%");
+  await app.press(SETTINGS);
+  await app.scroll("id:settings-scroll", 500);
+  expect(app.accessibility("id:settings-auto-update")?.checked).toBe("false");
+  expect(checks).toBe(0);
+  await app.press("id:update-check");
+  await app.waitFor("text:发现新版本 v0.2.0");
+  expect(downloads).toBe(0);
+  await app.press("id:update-download");
+  await app.waitFor("text:v0.2.0 已下载");
+  expect(downloads).toBe(1);
+  expect(app.enabled("id:update-check")).toBe(false);
+  await app.keyboard.press("Escape");
+  await app.reopen();
+  await app.press(SETTINGS);
+  await app.scroll("id:settings-scroll", 500);
+  expect(app.shows("text:v0.2.0 已下载")).toBe(true);
+  app.onDialog(() => "取消");
+  await app.press("id:update-install");
+  expect(installs).toBe(0);
+  app.onDialog(() => "安装并重启");
+  await app.press("id:update-install");
+  await app.waitFor("text:安装失败");
+  expect(installs).toBe(1);
+  expect(app.shows("id:update-retry")).toBe(true);
+  expect(app.enabled("id:update-check")).toBe(false);
+});
+
+test("restores the automatic update switch when saving fails", async () => {
+  const app = await openUsage(quotas(16, 38), undefined, undefined, {
+    nsh: { "Storage.setItem": async () => { throw new Error("private detail"); } },
+  });
+  await app.reopen();
+  await app.waitFor("text:84%");
+  await app.press(SETTINGS);
+  await app.scroll("id:settings-scroll", 500);
+  await app.press("id:settings-auto-update");
+  await app.waitFor("id:auto-update-save-error");
+  expect(app.accessibility("id:settings-auto-update")?.checked).toBe("false");
+  expect(app.enabled("id:settings-auto-update")).toBe(true);
+});
+
+test("shows update errors and allows a manual retry with auto update disabled", async () => {
+  let checks = 0;
+  const app = await openUsage(quotas(16, 38), undefined, undefined, {
+    nsh: { appInfo: { id: "com.lldsss.yuheng", name: "Yuheng", version: "0.1.0", build: 1, development: false } },
+    "nsh/updater": {
+      checkForUpdate: async () => { checks++; if (checks === 1) throw new Error("offline"); return null; },
+      downloadUpdate: async () => {},
+      installAndRestart: async () => {},
+    },
+  });
+  await app.reopen();
+  await app.waitFor("text:84%");
+  await app.press(SETTINGS);
+  await app.scroll("id:settings-scroll", 500);
+  await app.press("id:update-check");
+  await app.waitFor("text:检查失败");
+  await app.press("id:update-retry");
+  await app.waitFor("text:已是最新版本");
+  expect(checks).toBe(2);
+});
+
+test("offers a manual download when the update cannot install itself", async () => {
+  const app = await openUsage(quotas(16, 38), undefined, undefined, {
+    nsh: { appInfo: { id: "com.lldsss.yuheng", name: "Yuheng", version: "0.1.0", build: 1, development: false } },
+    "nsh/updater": {
+      checkForUpdate: async () => ({ version: "0.2.0", url: "https://example.com/update.zip", canInstall: false, shell: false }),
+      downloadUpdate: async () => {},
+      installAndRestart: async () => {},
+    },
+  });
+  await app.reopen();
+  await app.waitFor("text:84%");
+  await app.press(SETTINGS);
+  await app.scroll("id:settings-scroll", 500);
+  await app.press("id:update-check");
+  await app.waitFor("id:update-manual-download");
+  expect(app.shows("id:update-download")).toBe(false);
+  expect(app.shows("id:update-install")).toBe(false);
+  await app.press("id:update-manual-download");
+  expect(app.openedUrls()).toContain("https://example.com/update.zip");
+});
+
+test("restores the automatic update preference and checks only on enabled starts", async () => {
+  let checks = 0;
+  const modules = {
+    nsh: { appInfo: { id: "com.lldsss.yuheng", name: "Yuheng", version: "0.1.0", build: 1, development: false } },
+    "nsh/updater": {
+      checkForUpdate: async () => { checks++; return null; },
+      downloadUpdate: async () => {},
+      installAndRestart: async () => {},
+    },
+  };
+  const app = await openUsage(quotas(16, 38), undefined, settingsStorage({ autoUpdate: true }), modules);
+  await app.waitUntil(() => checks === 1);
+  await app.reopen();
+  await app.waitFor("text:84%");
+  await app.press(SETTINGS);
+  await app.scroll("id:settings-scroll", 500);
+  expect(app.accessibility("id:settings-auto-update")?.checked).toBe("true");
+  await app.press("id:settings-auto-update");
+  await app.waitUntil(() => storedSettings(app.storage())?.autoUpdate === false);
+  const restarted = await openUsage(quotas(16, 38), undefined, app.storage(), modules);
+  await restarted.reopen();
+  await restarted.waitFor("text:84%");
+  await restarted.press(SETTINGS);
+  await restarted.scroll("id:settings-scroll", 500);
+  expect(restarted.accessibility("id:settings-auto-update")?.checked).toBe("false");
+  expect(checks).toBe(1);
+  await restarted.press("id:update-check");
+  await restarted.waitFor("text:已是最新版本");
+  expect(checks).toBe(2);
+});
+
+test("shows an indeterminate download and disables checks while downloading", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const app = await openUsage(quotas(16, 38), undefined, undefined, {
+    nsh: { appInfo: { id: "com.lldsss.yuheng", name: "Yuheng", version: "0.1.0", build: 1, development: false } },
+    "nsh/updater": {
+      checkForUpdate: async () => ({ version: "0.2.0", url: "https://example.com/update.zip", canInstall: true, shell: false }),
+      downloadUpdate: async () => { await gate; },
+      installAndRestart: async () => {},
+    },
+  });
+  await app.reopen();
+  await app.waitFor("text:84%");
+  await app.press(SETTINGS);
+  await app.scroll("id:settings-scroll", 500);
+  await app.press("id:update-check");
+  await app.waitFor("id:update-download");
+  const pending = app.press("id:update-download");
+  await new Promise<void>((resolve) => setTimeout(resolve, 100));
+  expect(app.shows("text:正在下载…")).toBe(true);
+  expect(app.enabled("id:update-check")).toBe(false);
+  release();
+  await pending;
+  await app.waitFor("text:v0.2.0 已下载");
 });
 
 test("reads and changes Windows launch at login without using storage", async () => {

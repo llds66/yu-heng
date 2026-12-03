@@ -5,6 +5,7 @@ import { UsagePage } from "../pages/usage/UsagePage";
 import type { UsageStyle } from "../core/types";
 import type { UsageState } from "../stores/usage";
 import type { Appearance } from "../stores/settings";
+import type { UpdaterState } from "../services/updater";
 
 // 额度浮窗属性：接收额度状态、展示样式与交互回调。
 interface UsagePopoverProps {
@@ -12,9 +13,17 @@ interface UsagePopoverProps {
   usageStyle: UsageStyle;
   accountBlurred: boolean;
   appearance: Appearance;
+  autoUpdate: boolean;
+  autoUpdateBusy: boolean;
+  autoUpdateError: boolean;
+  updaterState: UpdaterState;
   onUsageStyleChange: (style: UsageStyle) => void;
   onAccountBlurredChange: (blurred: boolean) => void;
   onAppearanceChange: (appearance: Appearance) => void;
+  onAutoUpdateChange: (enabled: boolean) => void;
+  onCheckUpdate: () => Promise<void>;
+  onDownloadUpdate: () => Promise<void>;
+  onInstallUpdate: () => Promise<void>;
   onRefresh: () => Promise<void>;
   onHide: () => void;
 }
@@ -54,8 +63,16 @@ export function UsagePopover(props: UsagePopoverProps) {
         <SettingsPage
           usageStyle={props.usageStyle}
           appearance={props.appearance}
+          autoUpdate={props.autoUpdate}
+          autoUpdateBusy={props.autoUpdateBusy}
+          autoUpdateError={props.autoUpdateError}
+          updaterState={props.updaterState}
           onAppearanceChange={props.onAppearanceChange}
           onUsageStyleChange={selectUsageStyle}
+          onAutoUpdateChange={props.onAutoUpdateChange}
+          onCheckUpdate={props.onCheckUpdate}
+          onDownloadUpdate={props.onDownloadUpdate}
+          onInstallUpdate={props.onInstallUpdate}
           onBack={() => settingsOpen.set(false)}
         />
       ) : (

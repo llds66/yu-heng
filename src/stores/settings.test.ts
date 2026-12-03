@@ -25,7 +25,7 @@ test("normalizes invalid settings back to defaults", () => {
   expect(normalizeSettings("nope")).toEqual(DEFAULT_SETTINGS);
   expect(normalizeSettings({ usageStyle: "obsolete", accountBlurred: 1 })).toEqual(DEFAULT_SETTINGS);
   expect(normalizeSettings({ usageStyle: "segmented", accountBlurred: true }))
-    .toEqual({ usageStyle: "segmented", accountBlurred: true, appearance: "system" });
+    .toEqual({ usageStyle: "segmented", accountBlurred: true, appearance: "system", autoUpdate: false });
   expect(normalizeSettings({ appearance: "dark" }).appearance).toBe("dark");
   expect(normalizeSettings({ appearance: "invalid" }).appearance).toBe("system");
 });
@@ -87,5 +87,54 @@ test("persists changes immediately in the unified structure", async () => {
 
   expect(writes).toHaveLength(1);
   expect(writes[0].key).toBe("app.settings");
-  expect(JSON.parse(writes[0].value)).toEqual({ version: 1, usageStyle: "linear", accountBlurred: true, appearance: "system" });
+  expect(JSON.parse(writes[0].value)).toEqual({ version: 1, usageStyle: "linear", accountBlurred: true, appearance: "system", autoUpdate: false });
+});
+
+test("loads and persists the automatic update preference without overwriting an early change", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const writes: string[] = [];
+  const store = createSettingsStore(createPersistence(fakeStorage({
+    getItem: async () => { await gate; return JSON.stringify({ autoUpdate: true, appearance: "dark" }); },
+    setItem: async (_, value) => { writes.push(value); },
+  })));
+  store.setAutoUpdate(false);
+  release();
+  await store.ready;
+  await flush();
+  expect(store.autoUpdate()).toBe(false);
+  expect(store.appearance()).toBe("dark");
+  expect(JSON.parse(writes[writes.length - 1]).autoUpdate).toBe(false);
+
+  store.setAutoUpdate(true);
+  await flush();
+  expect(JSON.parse(writes[writes.length - 1]).autoUpdate).toBe(true);
+});
+
+test("rolls back a failed automatic update write without losing other settings", async () => {
+  let release!: () => void;
+  let started!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const waiting = new Promise<void>((resolve) => { started = resolve; });
+  const writes: string[] = [];
+  let first = true;
+  const store = createSettingsStore(createPersistence(fakeStorage({
+    setItem: async (_, value) => {
+      writes.push(value);
+      if (first) { first = false; started(); await gate; throw new Error("private detail"); }
+    },
+  })));
+  await store.ready;
+  const changing = store.setAutoUpdate(true);
+  await waiting;
+  expect(store.autoUpdateBusy()).toBe(true);
+  store.setAppearance("dark");
+  release();
+  await changing;
+  await flush();
+  expect(store.autoUpdate()).toBe(false);
+  expect(store.autoUpdateBusy()).toBe(false);
+  expect(store.autoUpdateError()).toBe(true);
+  expect(store.appearance()).toBe("dark");
+  expect(JSON.parse(writes[writes.length - 1])).toMatchObject({ autoUpdate: false, appearance: "dark" });
 });

@@ -1,7 +1,8 @@
-import { appInfo, Image, Scroll, signal, Text, token, View } from "nsh";
+import { appInfo, Image, Scroll, Text, token, View } from "nsh";
 import { Button, Link, Switch, Tooltip } from "nsh/base";
 import type { UsageStyle } from "../../core/types";
 import type { Appearance } from "../../stores/settings";
+import type { UpdaterState } from "../../services/updater";
 import arrowLeft from "../../components/icons/arrow-left.svg";
 import sun from "../../components/icons/sun.svg";
 import moon from "../../components/icons/moon.svg";
@@ -26,23 +27,58 @@ const APPEARANCES = [
 ] as const;
 
 // 相关链接暂时使用同一个项目地址。
-const PROJECT_URL = "https://github.com/llds66/yun-heng";
+const PROJECT_URL = "https://github.com/llds66/yu-heng";
 
 // 设置页属性：当前样式、切换回调与返回回调。
 interface SettingsPageProps {
   usageStyle: UsageStyle;
   appearance: Appearance;
+  autoUpdate: boolean;
+  autoUpdateBusy: boolean;
+  autoUpdateError: boolean;
+  updaterState: UpdaterState;
   onUsageStyleChange: (style: UsageStyle) => void;
   onAppearanceChange: (appearance: Appearance) => void;
+  onAutoUpdateChange: (enabled: boolean) => void;
+  onCheckUpdate: () => Promise<void>;
+  onDownloadUpdate: () => Promise<void>;
+  onInstallUpdate: () => Promise<void>;
   onBack: () => void;
 }
 
 // 设置页：切换额度展示样式。
 export function SettingsPage(props: SettingsPageProps) {
-  // 自动更新仍为页面内的静态演示。
-  const autoUpdate = signal(true);
   const launchAtLogin = useLaunchAtLogin();
   const version = appInfo().version;
+
+  // 更新操作进行中不允许发起其他操作。
+  function updateBusy() {
+    return props.updaterState.status === "checking" || props.updaterState.status === "downloading" || props.updaterState.status === "installing";
+  }
+
+  // 把进度及当前状态转换为简洁的设置行文案。
+  function updateLabel() {
+    const { status, update, progress, error } = props.updaterState;
+    if (status === "checking") return "正在检查…";
+    if (status === "downloading") {
+      if (progress?.total && progress.total > 0) return `正在下载 ${Math.min(100, Math.max(0, Math.floor(progress.received / progress.total * 100)))}%`;
+      return "正在下载…";
+    }
+    if (status === "installing") return "正在安装…";
+    if (status === "current") return "已是最新版本";
+    if (status === "unavailable") return "当前环境无法检查更新";
+    if (status === "error") return error === "download" ? "下载失败" : error === "install" ? "安装失败" : "检查失败";
+    if (status === "downloaded") return `v${update?.version} 已下载`;
+    if (status === "available") return `发现新版本 v${update?.version}`;
+    return "";
+  }
+
+  // 根据失败阶段重新执行相应操作；安装重试仍需用户确认。
+  function retryUpdate() {
+    if (props.updaterState.error === "download") void props.onDownloadUpdate();
+    else if (props.updaterState.error === "install") void props.onInstallUpdate();
+    else void props.onCheckUpdate();
+  }
   return (
     <View class="flex-1 gap-2" testID="settings-page">
       <View class="h-5 flex-row items-center gap-2">
@@ -92,15 +128,38 @@ export function SettingsPage(props: SettingsPageProps) {
           </View>
           <View class="h-6 flex-row items-center justify-between">
             <Text class="text-xs font-medium text-muted-foreground">自动更新</Text>
+            {props.autoUpdateError ? <Text class="text-xs text-muted-foreground" testID="auto-update-save-error">保存失败</Text> : null}
             <Switch
-              checked={autoUpdate()}
-              onChange={({ checked }) => autoUpdate.set(checked)}
+              checked={props.autoUpdate}
+              disabled={props.autoUpdateBusy}
+              onChange={({ checked }) => props.onAutoUpdateChange(checked)}
               accessibilityLabel="自动更新"
               trackClass="w-8 rounded-full bg-muted p-0.5 checked:bg-primary"
               thumbClass="size-3 rounded-full bg-popover checked:translate-x-4"
               testID="settings-auto-update"
             />
           </View>
+          <View class="min-h-5 flex-row items-center justify-between gap-1">
+            <Text class="flex-1 text-xs text-muted-foreground" testID="update-status">{updateLabel()}</Text>
+            <Button class="rounded-sm px-1 hover:opacity-70 active:opacity-50 disabled:opacity-40 focus-visible:outline focus-visible:outline-ring" disabled={updateBusy() || props.updaterState.downloaded} onPress={() => { void props.onCheckUpdate(); }} accessibilityLabel="检查更新" testID="update-check">
+              <Text class="text-xs text-popover-foreground">检查更新</Text>
+            </Button>
+          </View>
+          {props.updaterState.status === "available" && props.updaterState.update?.canInstall ? (
+            <Button class="self-end rounded-sm px-1 hover:opacity-70 active:opacity-50 focus-visible:outline focus-visible:outline-ring" onPress={() => { void props.onDownloadUpdate(); }} accessibilityLabel="下载更新" testID="update-download">
+              <Text class="text-xs text-popover-foreground">下载</Text>
+            </Button>
+          ) : props.updaterState.status === "available" && props.updaterState.update ? (
+            <Link href={props.updaterState.update.url} openWith="system" class="self-end rounded-sm px-1 hover:opacity-70 focus-visible:outline focus-visible:outline-ring" testID="update-manual-download"><Text class="text-xs text-popover-foreground">手动下载</Text></Link>
+          ) : props.updaterState.status === "downloaded" ? (
+            <Button class="self-end rounded-sm px-1 hover:opacity-70 active:opacity-50 focus-visible:outline focus-visible:outline-ring" onPress={() => { void props.onInstallUpdate(); }} accessibilityLabel="安装并重启" testID="update-install">
+              <Text class="text-xs text-popover-foreground">安装并重启</Text>
+            </Button>
+          ) : props.updaterState.status === "error" ? (
+            <Button class="self-end rounded-sm px-1 hover:opacity-70 active:opacity-50 focus-visible:outline focus-visible:outline-ring" onPress={retryUpdate} accessibilityLabel="重试更新" testID="update-retry">
+              <Text class="text-xs text-popover-foreground">重试</Text>
+            </Button>
+          ) : null}
           <View class="h-6 flex-row items-center justify-between">
             <Text class="text-xs font-medium text-muted-foreground">开机自启</Text>
             <Switch

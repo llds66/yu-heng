@@ -16,6 +16,7 @@ export interface AppSettings {
   usageStyle: UsageStyle;
   accountBlurred: boolean;
   appearance: Appearance;
+  autoUpdate: boolean;
 }
 
 // 默认设置：首次启动或数据非法时使用。
@@ -23,6 +24,7 @@ export const DEFAULT_SETTINGS: Readonly<AppSettings> = {
   usageStyle: "linear",
   accountBlurred: false,
   appearance: "system",
+  autoUpdate: false,
 };
 
 // 落盘结构：在设置值之外附带版本号。
@@ -51,31 +53,41 @@ export function normalizeSettings(raw: unknown): AppSettings {
       ? record.accountBlurred
       : DEFAULT_SETTINGS.accountBlurred,
     appearance: isAppearance(record.appearance) ? record.appearance : DEFAULT_SETTINGS.appearance,
+    autoUpdate: typeof record.autoUpdate === "boolean" ? record.autoUpdate : DEFAULT_SETTINGS.autoUpdate,
   };
 }
 
 // 管理应用设置：启动读取、修改即保存，并处理异步初始化竞态。
 export function createSettingsStore(persistence: Persistence = createPersistence()) {
   const state = signal<AppSettings>({ ...DEFAULT_SETTINGS });
+  const autoUpdateBusy = signal(true);
+  const autoUpdateError = signal(false);
+  let autoUpdatePending = false;
+  let writeQueue: Promise<void> = Promise.resolve();
   // 记录初始化期间被用户修改过的字段，避免异步读取覆盖新值。
   const dirtyFields = new Set<keyof AppSettings>();
 
   // 启动时异步读取并校验设置；读取失败或数据非法时保持默认值。
-  void persistence.read<StoredSettings>(SETTINGS_KEY).then((saved) => {
+  const ready = persistence.read<StoredSettings>(SETTINGS_KEY).then((saved) => {
     if (saved === undefined) return;
     const normalized = normalizeSettings(saved);
     state.update((current) => ({
       usageStyle: dirtyFields.has("usageStyle") ? current.usageStyle : normalized.usageStyle,
       accountBlurred: dirtyFields.has("accountBlurred") ? current.accountBlurred : normalized.accountBlurred,
       appearance: dirtyFields.has("appearance") ? current.appearance : normalized.appearance,
+      autoUpdate: dirtyFields.has("autoUpdate") ? current.autoUpdate : normalized.autoUpdate,
     }));
     // 初始化期间若已写入过临时值，这里用合并结果纠正落盘数据。
     if (dirtyFields.size > 0) persist();
-  });
+  }).finally(() => { if (!autoUpdatePending) autoUpdateBusy.set(false); });
 
   // 将当前完整设置写回存储。
-  function persist() {
-    void persistence.write(SETTINGS_KEY, { version: SETTINGS_VERSION, ...state() });
+  function persist(): Promise<void> {
+    writeQueue = writeQueue.then(async () => {
+      await ready;
+      await persistence.write(SETTINGS_KEY, { version: SETTINGS_VERSION, ...state() });
+    });
+    return writeQueue;
   }
 
   // 修改额度展示样式并立即保存。
@@ -101,13 +113,42 @@ export function createSettingsStore(persistence: Persistence = createPersistence
     persist();
   }
 
+  // 修改启动时自动检查更新的偏好。
+  async function setAutoUpdate(value: boolean) {
+    if (autoUpdatePending) return;
+    autoUpdatePending = true;
+    autoUpdateBusy.set(true);
+    autoUpdateError.set(false);
+    try {
+      await ready;
+      // 在同一写入队列中切换、保存和回滚，避免其他设置保存临时值。
+      writeQueue = writeQueue.then(async () => {
+        const previous = state().autoUpdate;
+        state.update((current) => ({ ...current, autoUpdate: value }));
+        if (!await persistence.write(SETTINGS_KEY, { version: SETTINGS_VERSION, ...state() })) {
+          state.update((current) => ({ ...current, autoUpdate: previous }));
+          autoUpdateError.set(true);
+        }
+      });
+      await writeQueue;
+    } finally {
+      autoUpdatePending = false;
+      autoUpdateBusy.set(false);
+    }
+  }
+
   return {
     state,
+    ready,
     usageStyle: () => state().usageStyle,
     accountBlurred: () => state().accountBlurred,
     appearance: () => state().appearance,
+    autoUpdate: () => state().autoUpdate,
+    autoUpdateBusy: () => autoUpdateBusy(),
+    autoUpdateError: () => autoUpdateError(),
     setUsageStyle,
     setAccountBlurred,
     setAppearance,
+    setAutoUpdate,
   };
 }
