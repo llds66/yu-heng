@@ -1,0 +1,56 @@
+name: Recover first release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/release-first-recover.yml
+
+permissions:
+  contents: write
+
+jobs:
+  recover:
+    if: "${{ startsWith(github.event.head_commit.message, 'fix(ci): 恢复首个发布') }}"
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v0.1.0
+          fetch-depth: 0
+      - name: 验证并发布已有草稿
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_VERSION: '0.1.0'
+        run: |
+          $env:GITHUB_REF_NAME = 'v0.1.0'
+          $config = Get-Content -Raw nsh.json | ConvertFrom-Json
+          if ($config.version -cne $env:APP_VERSION -or $config.updater.github -cne $env:GITHUB_REPOSITORY) { throw '版本或仓库不一致' }
+          git merge-base --is-ancestor HEAD origin/main
+          if ($LASTEXITCODE -ne 0) { throw 'Tag 不在 main 历史中' }
+          $json = gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --paginate --slurp --jq '[.[][] | select(.draft == true)]'
+          if ($LASTEXITCODE -ne 0) { throw '无法查询草稿' }
+          $drafts = @($json | ConvertFrom-Json | Where-Object { $_.tag_name -ceq $env:GITHUB_REF_NAME })
+          if ($drafts.Count -ne 1) { throw '无法唯一确定 v0.1.0 草稿' }
+          $release = $drafts[0]
+          $names = @('Yuheng-setup.exe', 'Yuheng-0.1.0-windows-x86_64.zip', 'latest.json', 'latest.json.sig')
+          $out = Join-Path $env:RUNNER_TEMP 'yuheng-release-recovery'
+          New-Item -ItemType Directory -Path $out -Force | Out-Null
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/octet-stream'; 'X-GitHub-Api-Version' = '2022-11-28' }
+          foreach ($name in $names) {
+            $asset = @($release.assets | Where-Object { $_.name -ceq $name -and $_.state -eq 'uploaded' })
+            if ($asset.Count -ne 1 -or $asset[0].size -le 0) { throw "草稿产物缺失：$name" }
+            $path = Join-Path $out $name
+            Invoke-WebRequest -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/assets/$($asset[0].id)" -Headers $headers -OutFile $path
+            if ((Get-Item -LiteralPath $path).Length -ne $asset[0].size) { throw "产物大小不符：$name" }
+            if ($asset[0].digest -and $asset[0].digest -cne "sha256:$((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant())") { throw "产物摘要不符：$name" }
+          }
+          node .github/scripts/verify-release.cjs $out
+          if ($LASTEXITCODE -ne 0) { throw '发布产物验证失败' }
+          gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/releases/$($release.id)" -F draft=false --silent
+          if ($LASTEXITCODE -ne 0) { throw '发布 Release 失败' }
+          $published = gh api "repos/$env:GITHUB_REPOSITORY/releases/$($release.id)" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $published.draft -or $published.tag_name -cne $env:GITHUB_REF_NAME) { throw '无法确认已发布的 Release' }
+          Write-Output "已发布 $($published.html_url)"
