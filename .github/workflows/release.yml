@@ -150,11 +150,79 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # 只比较已正式发布、可从当前 Tag 到达的稳定版本，避免重试时选中当前版本。
+          $json = gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --paginate --slurp
+          if ($LASTEXITCODE -ne 0) { throw '无法查询已发布的 Release' }
+          $pages = ($json -join "`n") | ConvertFrom-Json
+          $currentVersion = @($env:RELEASE_TAG.Substring(1).Split('.') | ForEach-Object { [bigint]::Parse($_) })
+          $previousTag = $null
+          $previousVersion = $null
+          foreach ($release in @($pages | ForEach-Object { $_ })) {
+            if ($release.draft -or $release.prerelease -or $release.tag_name -cnotmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { continue }
+            $candidateTag = $release.tag_name
+            $candidateVersion = @($candidateTag.Substring(1).Split('.') | ForEach-Object { [bigint]::Parse($_) })
+            $comparison = 0
+            for ($i = 0; $i -lt 3; $i++) {
+              if ($candidateVersion[$i] -ne $currentVersion[$i]) { $comparison = $candidateVersion[$i].CompareTo($currentVersion[$i]); break }
+            }
+            if ($comparison -ge 0) { continue }
+            if ($null -ne $previousVersion) {
+              $comparison = 0
+              for ($i = 0; $i -lt 3; $i++) {
+                if ($candidateVersion[$i] -ne $previousVersion[$i]) { $comparison = $candidateVersion[$i].CompareTo($previousVersion[$i]); break }
+              }
+              if ($comparison -le 0) { continue }
+            }
+            git rev-parse --verify --quiet "refs/tags/$candidateTag^{commit}" | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "已发布的 Tag 不存在或无法解析：$candidateTag" }
+            git merge-base --is-ancestor "refs/tags/$candidateTag" "refs/tags/$env:RELEASE_TAG"
+            if ($LASTEXITCODE -eq 1) { continue }
+            if ($LASTEXITCODE -ne 0) { throw "无法比较 Tag 历史：$candidateTag" }
+            $previousTag = $candidateTag
+            $previousVersion = $candidateVersion
+          }
+
+          # 首次发布读取当前 Tag 的全部历史；其他版本只读取上一个版本之后的提交。
+          $range = if ($previousTag) { "refs/tags/$previousTag..refs/tags/$env:RELEASE_TAG" } else { "refs/tags/$env:RELEASE_TAG" }
+          $commits = @(git log --format='%H%x09%s' $range)
+          if ($LASTEXITCODE -ne 0) { throw '无法读取提交历史' }
+          $categories = [ordered]@{
+            feat = 'Features'; fix = 'Bug Fixes'; perf = 'Performance'; refactor = 'Refactoring'
+            docs = 'Documentation'; style = 'Styling'; test = 'Tests'; ci = 'CI'
+            build = 'Build'; chore = 'Maintenance'
+          }
+          $entries = @{}
+          foreach ($type in $categories.Keys) { $entries[$type] = [Collections.Generic.List[string]]::new() }
+          $repositoryUrl = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY"
+          foreach ($commit in $commits) {
+            if ($commit -cnotmatch '^([0-9a-f]{40})\t(feat|fix|perf|refactor|docs|style|test|ci|build|chore)(?:\(([^)]+)\))?!?:\s*(\S.*)$') { continue }
+            $hash, $type, $scope, $description = $Matches[1], $Matches[2], $Matches[3], $Matches[4]
+            if ($type -ceq 'chore' -and $scope -ceq 'release') { continue }
+            # 转义提交文字中的 Markdown 特殊字符，保证标题和链接结构不被破坏。
+            $description = [regex]::Replace($description, '([\\`*_{}\[\]<>])', '\$1')
+            $scopeText = if ($scope) { '**' + [regex]::Replace($scope, '([\\`*_{}\[\]<>])', '\$1') + ':** ' } else { '' }
+            $shortHash = $hash.Substring(0, 7)
+            $entries[$type].Add("- $scopeText$description ([$shortHash]($repositoryUrl/commit/$hash))")
+          }
+          $notes = [Collections.Generic.List[string]]::new()
+          foreach ($type in $categories.Keys) {
+            if ($entries[$type].Count -eq 0) { continue }
+            $notes.Add("## $($categories[$type])")
+            $notes.Add('')
+            $notes.AddRange($entries[$type])
+            $notes.Add('')
+          }
+          if ($notes.Count -eq 0) { $notes.Add('No conventional commits in this release.'); $notes.Add('') }
+          $changelogUrl = if ($previousTag) { "$repositoryUrl/compare/$previousTag...$env:RELEASE_TAG" } else { "$repositoryUrl/commits/$env:RELEASE_TAG" }
+          $notes.Add("**Full Changelog**: $changelogUrl")
+          $notesFile = Join-Path $env:RUNNER_TEMP 'release-notes.md'
+          [IO.File]::WriteAllText($notesFile, ($notes -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
+
           $out = Join-Path $PWD '.nsh\out'
           $env:GITHUB_REF_NAME = $env:RELEASE_TAG
           $names = @('Yuheng-setup.exe', "Yuheng-$env:APP_VERSION-windows-x86_64.zip", 'latest.json', 'latest.json.sig')
           $files = @($names | ForEach-Object { Join-Path $out $_ })
-          gh release create $env:GITHUB_REF_NAME @files --draft --verify-tag --title $env:GITHUB_REF_NAME --generate-notes
+          gh release create $env:GITHUB_REF_NAME @files --draft --verify-tag --title $env:GITHUB_REF_NAME --notes-file $notesFile
           if ($LASTEXITCODE -ne 0) { throw '创建草稿或上传产物失败' }
           # 草稿不能通过按 Tag 查询的接口获取，先列出草稿并按 Tag 精确匹配。
           $json = gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --paginate --slurp
