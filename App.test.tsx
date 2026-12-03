@@ -801,7 +801,6 @@ test("scrolls settings beneath a fixed header and persists the update switch", a
     expect(app.layout("id:settings-auto-update")?.clipped).toBe(false);
     expect(app.layout("id:settings-launch-at-login")?.clipped).toBe(false);
     expect(app.layout("id:link-github")?.clipped).toBe(false);
-    expect(app.layout("id:link-website")?.clipped).toBe(false);
     const scroll = app.layout("id:settings-scroll")!;
     const toggle = app.layout("id:settings-auto-update")!;
     expect(scroll.x + scroll.width - (toggle.x + toggle.width)).toBe(12);
@@ -809,13 +808,11 @@ test("scrolls settings beneath a fixed header and persists the update switch", a
   expect(app.shows("text:相关链接")).toBe(true);
   const linksLabel = app.layout("text:相关链接")!;
   const github = app.layout("id:link-github")!;
-  const website = app.layout("id:link-website")!;
   expect(github.y + github.height / 2).toBe(linksLabel.y + linksLabel.height / 2);
-  expect(website.y + website.height / 2).toBe(linksLabel.y + linksLabel.height / 2);
+  expect(app.shows("id:link-website")).toBe(false);
   expect(linksLabel.y).toBeGreaterThan(app.layout("text:Yuheng")!.y);
   await app.press("id:link-github");
-  await app.press("id:link-website");
-  expect(app.openedUrls()).toEqual(["https://github.com/llds66/yu-heng", "https://github.com/llds66/yu-heng"]);
+  expect(app.openedUrls()).toEqual(["https://github.com/llds66/yu-heng"]);
   await app.press("id:settings-auto-update");
   expect(app.enabled("id:settings-launch-at-login")).toBe(false);
   expect(app.accessibility("id:settings-auto-update")?.checked).toBe("true");

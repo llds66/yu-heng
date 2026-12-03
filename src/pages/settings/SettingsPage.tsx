@@ -26,7 +26,7 @@ const APPEARANCES = [
   { id: "system", title: "跟随系统", icon: monitor },
 ] as const;
 
-// 相关链接暂时使用同一个项目地址。
+// 项目的 GitHub 地址。
 const PROJECT_URL = "https://github.com/llds66/yu-heng";
 
 // 设置页属性：当前样式、切换回调与返回回调。
@@ -182,9 +182,6 @@ export function SettingsPage(props: SettingsPageProps) {
             <View class="flex-row items-center gap-4">
               <Link href={PROJECT_URL} openWith="system" class="rounded-sm hover:opacity-70 active:opacity-50 focus-visible:outline focus-visible:outline-ring" testID="link-github">
                 <Text class="text-xs text-popover-foreground">GitHub</Text>
-              </Link>
-              <Link href={PROJECT_URL} openWith="system" class="rounded-sm hover:opacity-70 active:opacity-50 focus-visible:outline focus-visible:outline-ring" testID="link-website">
-                <Text class="text-xs text-popover-foreground">官网</Text>
               </Link>
             </View>
           </View>
