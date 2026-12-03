@@ -157,25 +157,26 @@ export function SettingsPage(props: SettingsPageProps) {
           </View>
           <View class="min-h-5 flex-row items-center justify-between gap-1">
             <Text class="flex-1 text-xs font-medium text-muted-foreground" testID="update-status">{updateLabel()}</Text>
-            <Button class="rounded-sm px-1 hover:opacity-70 active:opacity-50 disabled:opacity-40 focus-visible:outline focus-visible:outline-ring" disabled={updateBusy() || props.updaterState.downloaded} onPress={() => { void props.onCheckUpdate(); }} accessibilityLabel="检查更新" testID="update-check">
-              <Text class="text-xs text-popover-foreground">检查更新</Text>
-            </Button>
+            {props.updaterState.status === "available" && props.updaterState.update?.canInstall ? (
+              <Button class="rounded-sm px-1 hover:opacity-70 active:opacity-50 focus-visible:outline focus-visible:outline-ring" onPress={() => { void props.onDownloadUpdate(); }} accessibilityLabel="下载更新" testID="update-download">
+                <Text class="text-xs text-popover-foreground">下载</Text>
+              </Button>
+            ) : props.updaterState.status === "available" && props.updaterState.update ? (
+              <Link href={props.updaterState.update.url} openWith="system" class="rounded-sm px-1 hover:opacity-70 focus-visible:outline focus-visible:outline-ring" testID="update-manual-download"><Text class="text-xs text-popover-foreground">手动下载</Text></Link>
+            ) : props.updaterState.status === "downloaded" ? (
+              <Button class="rounded-sm px-1 hover:opacity-70 active:opacity-50 focus-visible:outline focus-visible:outline-ring" onPress={() => { void props.onInstallUpdate(); }} accessibilityLabel="安装并重启" testID="update-install">
+                <Text class="text-xs text-popover-foreground">安装并重启</Text>
+              </Button>
+            ) : props.updaterState.status === "error" ? (
+              <Button class="rounded-sm px-1 hover:opacity-70 active:opacity-50 focus-visible:outline focus-visible:outline-ring" onPress={retryUpdate} accessibilityLabel="重试更新" testID="update-retry">
+                <Text class="text-xs text-popover-foreground">重试</Text>
+              </Button>
+            ) : (
+              <Button class="rounded-sm px-1 hover:opacity-70 active:opacity-50 disabled:opacity-40 focus-visible:outline focus-visible:outline-ring" disabled={updateBusy() || props.updaterState.downloaded} onPress={() => { void props.onCheckUpdate(); }} accessibilityLabel="检查更新" testID="update-check">
+                <Text class="text-xs text-popover-foreground">检查更新</Text>
+              </Button>
+            )}
           </View>
-          {props.updaterState.status === "available" && props.updaterState.update?.canInstall ? (
-            <Button class="self-end rounded-sm px-1 hover:opacity-70 active:opacity-50 focus-visible:outline focus-visible:outline-ring" onPress={() => { void props.onDownloadUpdate(); }} accessibilityLabel="下载更新" testID="update-download">
-              <Text class="text-xs text-popover-foreground">下载</Text>
-            </Button>
-          ) : props.updaterState.status === "available" && props.updaterState.update ? (
-            <Link href={props.updaterState.update.url} openWith="system" class="self-end rounded-sm px-1 hover:opacity-70 focus-visible:outline focus-visible:outline-ring" testID="update-manual-download"><Text class="text-xs text-popover-foreground">手动下载</Text></Link>
-          ) : props.updaterState.status === "downloaded" ? (
-            <Button class="self-end rounded-sm px-1 hover:opacity-70 active:opacity-50 focus-visible:outline focus-visible:outline-ring" onPress={() => { void props.onInstallUpdate(); }} accessibilityLabel="安装并重启" testID="update-install">
-              <Text class="text-xs text-popover-foreground">安装并重启</Text>
-            </Button>
-          ) : props.updaterState.status === "error" ? (
-            <Button class="self-end rounded-sm px-1 hover:opacity-70 active:opacity-50 focus-visible:outline focus-visible:outline-ring" onPress={retryUpdate} accessibilityLabel="重试更新" testID="update-retry">
-              <Text class="text-xs text-popover-foreground">重试</Text>
-            </Button>
-          ) : null}
           <View class="h-6 flex-row items-center justify-between">
             <Text class="text-xs font-medium text-muted-foreground">相关链接</Text>
             <View class="flex-row items-center gap-4">

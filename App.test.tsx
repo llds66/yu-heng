@@ -849,11 +849,17 @@ test("checks and downloads manually while auto update is disabled, then confirms
   expect(checks).toBe(0);
   await app.press("id:update-check");
   await app.waitFor("text:发现新版本 v0.2.0");
+  expect(app.layout("id:update-download")!.y + app.layout("id:update-download")!.height / 2)
+    .toBe(app.layout("id:update-status")!.y + app.layout("id:update-status")!.height / 2);
+  expect(app.layout("id:update-download")!.clipped).toBe(false);
   expect(downloads).toBe(0);
   await app.press("id:update-download");
   await app.waitFor("text:v0.2.0 已下载");
   expect(downloads).toBe(1);
-  expect(app.enabled("id:update-check")).toBe(false);
+  expect(app.shows("id:update-check")).toBe(false);
+  expect(app.layout("id:update-install")!.y + app.layout("id:update-install")!.height / 2)
+    .toBe(app.layout("id:update-status")!.y + app.layout("id:update-status")!.height / 2);
+  expect(app.layout("id:update-install")!.clipped).toBe(false);
   await app.keyboard.press("Escape");
   await app.reopen();
   await app.press(SETTINGS);
@@ -867,7 +873,7 @@ test("checks and downloads manually while auto update is disabled, then confirms
   await app.waitFor("text:安装失败");
   expect(installs).toBe(1);
   expect(app.shows("id:update-retry")).toBe(true);
-  expect(app.enabled("id:update-check")).toBe(false);
+  expect(app.shows("id:update-check")).toBe(false);
 });
 
 test("restores the automatic update switch when saving fails", async () => {
