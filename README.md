@@ -1,6 +1,18 @@
-# Yuheng
+<p align="center">
+  <img src="https://imgbed.lldsss.com/file/yu-heng/1796267229028_yu-heng.png" width="112" alt="app icon">
+</p>
 
-一款轻量级的 Codex 额度监控工具，运行于 Windows 系统托盘，实时查看账号额度与重置时间。
+<h1 align="center">Yuheng</h1>
+
+<p align="center">
+  <strong>一款轻量的 Codex 额度监控工具，常驻 Windows 系统托盘。</strong><br>
+基于 <a href="https://nsh.dev/">Native Shell</a> 构建。
+</p>
+
+<p align="center">
+  <a href="#功能">功能</a> · <a href="#截图">截图</a> · <a href="https://github.com/llds66/yu-heng/releases">Windows安装</a>
+</p>
+
 
 ## 截图
 
@@ -12,20 +24,13 @@
 | :---: | :---: |
 | ![环形状态条](https://imgbed.lldsss.com/file/yu-heng/1796221090813_Snipaste_2026-12-02_22-17-50.png) | ![刻度状态条](https://imgbed.lldsss.com/file/yu-heng/1796221113633_Snipaste_2026-12-02_22-18-14.png) |
 
-## 功能特性
+## 功能
 
-- Codex 额度实时监控
+- 动态托盘图标查看额度监控
 - 5 小时与 7 天额度查看
 - 四种额度展示样式
 - 明亮、深色与跟随系统主题
 - 账号信息模糊
 - Windows 开机自启
 - 系统托盘运行
-
-## 下载
-
-Windows 安装包与便携版请前往 [GitHub Releases](https://github.com/llds66/yu-heng/releases)。
-
-## 技术栈
-
-[NSH](https://nsh.dev/) · TypeScript
+- 自动更新
