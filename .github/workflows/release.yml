@@ -69,8 +69,54 @@ jobs:
         run: nsh check
       - name: 运行测试
         run: nsh test
+
+      - name: 检查 Rust 工具链
+        id: rust
+        shell: pwsh
+        run: |
+          if ((Get-Command rustc -ErrorAction SilentlyContinue) -and (Get-Command cargo -ErrorAction SilentlyContinue)) {
+            $rustc = & rustc --version --verbose
+            if ($LASTEXITCODE -ne 0) { throw '无法获取 rustc 版本' }
+            $cargo = & cargo --version --verbose
+            if ($LASTEXITCODE -ne 0) { throw '无法获取 Cargo 版本' }
+            $bytes = [Text.Encoding]::UTF8.GetBytes((@($rustc) + @($cargo)) -join "`n")
+            $fingerprint = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($bytes)).Replace('-', '').ToLowerInvariant()
+            "fingerprint=$fingerprint" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            'available=true' | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          }
+
+      - name: 恢复 Cargo 缓存
+        id: cargo-cache
+        if: steps.rust.outputs.available == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ github.workspace }}/target
+          key: ${{ runner.os }}-${{ runner.arch }}-nsh-0.8.0-rust-${{ steps.rust.outputs.fingerprint }}-lock-${{ hashFiles('Cargo.lock', '**/Cargo.lock', '.nsh/rust/Cargo.lock') || 'unavailable' }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-nsh-0.8.0-rust-${{ steps.rust.outputs.fingerprint }}-lock-
+
       - name: 打包 Windows 应用
-        run: nsh package --target windows
+        shell: pwsh
+        run: |
+          $env:NSH_RUNTIME = Join-Path $env:LOCALAPPDATA 'nsh\runtime'
+          if (-not (Test-Path -LiteralPath (Join-Path $env:NSH_RUNTIME 'windows\nsh-windows-app.exe') -PathType Leaf)) { throw '找不到 NSH 0.8.0 Windows 预构建 Runtime' }
+          nsh package --target windows
+          if ($LASTEXITCODE -ne 0) { throw 'Windows 应用打包失败' }
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target
+
+      - name: 保存 Cargo 缓存
+        if: steps.rust.outputs.available == 'true' && steps.cargo-cache.outputs.cache-matched-key != format('{0}-{1}-nsh-0.8.0-rust-{2}-lock-{3}', runner.os, runner.arch, steps.rust.outputs.fingerprint, hashFiles('Cargo.lock', '**/Cargo.lock', '.nsh/rust/Cargo.lock') || 'unavailable')
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ github.workspace }}/target
+          key: ${{ runner.os }}-${{ runner.arch }}-nsh-0.8.0-rust-${{ steps.rust.outputs.fingerprint }}-lock-${{ hashFiles('Cargo.lock', '**/Cargo.lock', '.nsh/rust/Cargo.lock') || 'unavailable' }}
 
       - name: 生成并验证更新清单
         shell: pwsh
