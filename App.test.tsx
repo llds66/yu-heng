@@ -789,6 +789,11 @@ test("scrolls settings beneath a fixed header and persists the update switch", a
   expect(app.layout(BACK)).toEqual(back);
   expect(app.shows("text:Yuheng")).toBe(true);
   expect(app.shows("text:v.0.1.0")).toBe(true);
+  expect(app.shows("text:更新")).toBe(true);
+  expect(app.layout("id:update-status")!.y).toBeGreaterThan(app.layout("text:Yuheng")!.y);
+  expect(app.layout("text:相关链接")!.y).toBeGreaterThan(app.layout("id:update-status")!.y);
+  expect(app.layout("id:update-status")!.y + app.layout("id:update-status")!.height / 2)
+    .toBe(app.layout("id:update-check")!.y + app.layout("id:update-check")!.height / 2);
   expect(app.accessibility("id:settings-auto-update")?.checked).toBe("false");
   expect(app.accessibility("id:settings-launch-at-login")?.checked).toBe("false");
   for (const scheme of ["light", "dark"] as const) {

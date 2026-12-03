@@ -70,7 +70,7 @@ export function SettingsPage(props: SettingsPageProps) {
     if (status === "error") return error === "download" ? "下载失败" : error === "install" ? "安装失败" : "检查失败";
     if (status === "downloaded") return `v${update?.version} 已下载`;
     if (status === "available") return `发现新版本 v${update?.version}`;
-    return "";
+    return "更新";
   }
 
   // 根据失败阶段重新执行相应操作；安装重试仍需用户确认。
@@ -139,8 +139,24 @@ export function SettingsPage(props: SettingsPageProps) {
               testID="settings-auto-update"
             />
           </View>
+          <View class="h-6 flex-row items-center justify-between">
+            <Text class="text-xs font-medium text-muted-foreground">开机自启</Text>
+            <Switch
+              checked={launchAtLogin.enabled()}
+              disabled={launchAtLogin.disabled()}
+              onChange={({ checked }) => launchAtLogin.setEnabled(checked)}
+              accessibilityLabel="开机自启"
+              trackClass="w-8 rounded-full bg-muted p-0.5 checked:bg-primary"
+              thumbClass="size-3 rounded-full bg-popover checked:translate-x-4"
+              testID="settings-launch-at-login"
+            />
+          </View>
+          <View class="h-5 flex-row items-center justify-between">
+            <Text class="text-xs text-muted-foreground">Yuheng</Text>
+            <Text class="text-xs text-muted-foreground">{version ? `v.${version}` : "—"}</Text>
+          </View>
           <View class="min-h-5 flex-row items-center justify-between gap-1">
-            <Text class="flex-1 text-xs text-muted-foreground" testID="update-status">{updateLabel()}</Text>
+            <Text class="flex-1 text-xs font-medium text-muted-foreground" testID="update-status">{updateLabel()}</Text>
             <Button class="rounded-sm px-1 hover:opacity-70 active:opacity-50 disabled:opacity-40 focus-visible:outline focus-visible:outline-ring" disabled={updateBusy() || props.updaterState.downloaded} onPress={() => { void props.onCheckUpdate(); }} accessibilityLabel="检查更新" testID="update-check">
               <Text class="text-xs text-popover-foreground">检查更新</Text>
             </Button>
@@ -160,22 +176,6 @@ export function SettingsPage(props: SettingsPageProps) {
               <Text class="text-xs text-popover-foreground">重试</Text>
             </Button>
           ) : null}
-          <View class="h-6 flex-row items-center justify-between">
-            <Text class="text-xs font-medium text-muted-foreground">开机自启</Text>
-            <Switch
-              checked={launchAtLogin.enabled()}
-              disabled={launchAtLogin.disabled()}
-              onChange={({ checked }) => launchAtLogin.setEnabled(checked)}
-              accessibilityLabel="开机自启"
-              trackClass="w-8 rounded-full bg-muted p-0.5 checked:bg-primary"
-              thumbClass="size-3 rounded-full bg-popover checked:translate-x-4"
-              testID="settings-launch-at-login"
-            />
-          </View>
-          <View class="h-5 flex-row items-center justify-between">
-            <Text class="text-xs text-muted-foreground">Yuheng</Text>
-            <Text class="text-xs text-muted-foreground">{version ? `v.${version}` : "—"}</Text>
-          </View>
           <View class="h-6 flex-row items-center justify-between">
             <Text class="text-xs font-medium text-muted-foreground">相关链接</Text>
             <View class="flex-row items-center gap-4">
