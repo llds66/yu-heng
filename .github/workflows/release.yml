@@ -111,9 +111,10 @@ jobs:
           gh release create $env:GITHUB_REF_NAME @files --draft --verify-tag --title $env:GITHUB_REF_NAME --generate-notes
           if ($LASTEXITCODE -ne 0) { throw '创建草稿或上传产物失败' }
           # 草稿不能通过按 Tag 查询的接口获取，先列出草稿并按 Tag 精确匹配。
-          $json = gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --paginate --slurp --jq '[.[][] | select(.draft == true)]'
+          $json = gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --paginate --slurp
           if ($LASTEXITCODE -ne 0) { throw '无法查询草稿 Release' }
-          $drafts = @($json | ConvertFrom-Json | Where-Object { $_.tag_name -ceq $env:GITHUB_REF_NAME })
+          $pages = ($json -join "`n") | ConvertFrom-Json
+          $drafts = @($pages | ForEach-Object { $_ } | Where-Object { $_.draft -and $_.tag_name -ceq $env:GITHUB_REF_NAME })
           if ($drafts.Count -ne 1) { throw '无法唯一确定草稿 Release' }
           $release = $drafts[0]
           foreach ($name in $names) {
