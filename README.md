@@ -13,6 +13,8 @@
   <a href="#功能">功能</a> · <a href="#截图">截图</a> · <a href="https://github.com/llds66/yu-heng/releases">Windows安装</a>
 </p>
 
+> Yuheng 需要访问 ChatGPT 接口获取 Codex 额度信息。如果当前网络无法直连相关接口，请配置代理或开启代理软件的 TUN 模式。见 <a href="#网络代理问题">截图</a>
+
 
 ## 截图
 
@@ -34,3 +36,12 @@
 - Windows 开机自启
 - 系统托盘运行
 - 自动更新
+
+## 额度获取方式
+
+Yuheng 读取本机 Codex 登录凭证（默认位于 `~/.codex/auth.json`），请求 ChatGPT 额度接口，展示 5 小时和 7 天的额度及重置时间。
+
+
+## 网络代理问题
+
+Yuheng 获取 Codex 额度需要请求 ChatGPT 接口。目前应用的网络代理适配问题尚未解决，原生网络请求可能无法使用系统代理。如果无法直连相关接口，可能需要开启代理软件的 TUN 模式，但不保证能够解决所有网络问题。
