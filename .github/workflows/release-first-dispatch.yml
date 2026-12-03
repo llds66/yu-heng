@@ -15,7 +15,7 @@ jobs:
     if: "${{ startsWith(github.event.head_commit.message, 'fix(ci): 修复发布环境并触发首发') }}"
     runs-on: ubuntu-latest
     steps:
-      - name: 运行既有 Tag 的发布流程
+      - name: 重试既有 Tag 的发布流程
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

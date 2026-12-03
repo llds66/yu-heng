@@ -61,8 +61,9 @@ jobs:
           if (-not (Test-Path -LiteralPath $iscc)) { throw '找不到 ISCC.exe' }
           (Split-Path -Parent $iscc) | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           $isccHelp = & $iscc '/?'
-          if ($LASTEXITCODE -ne 0) { throw 'ISCC 无法执行' }
+          # ISCC 6 显示帮助时返回 1；使用编译器横幅确认版本。
           if (($isccHelp -join "`n") -notmatch 'Inno Setup 6') { throw '需要 Inno Setup 6' }
+          $global:LASTEXITCODE = 0
 
       - name: 类型检查
         run: nsh check
