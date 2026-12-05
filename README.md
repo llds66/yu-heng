@@ -18,15 +18,17 @@
 
 ## 截图
 
-![截图](https://imgbed.lldsss.com/file/yu-heng/1796281105242_Snipaste_2026-12-03_14-57-32.png)
+<p align="center">
+  <img src="https://imgbed.lldsss.com/file/yu-heng/1796468320540_preview0.png" alt="截图">
+</p>
 
-| 线性状态条 | 分段状态条 |
+| 线性 | 分段 |
 | :---: | :---: |
-| ![线性状态条](https://imgbed.lldsss.com/file/yu-heng/1796221040053_Snipaste_2026-12-02_22-16-23.png) | ![分段状态条](https://imgbed.lldsss.com/file/yu-heng/1796221041223_Snipaste_2026-12-02_22-16-56.png) |
+| ![线性](https://imgbed.lldsss.com/file/yu-heng/1796468314596_preview1.png) | ![分段](https://imgbed.lldsss.com/file/yu-heng/1796468474726_Codex__Window__2026-12-05_07.00_PM.png) |
 
-| 环形状态条 | 刻度状态条 |
+| 环形 | 刻度 |
 | :---: | :---: |
-| ![环形状态条](https://imgbed.lldsss.com/file/yu-heng/1796221090813_Snipaste_2026-12-02_22-17-50.png) | ![刻度状态条](https://imgbed.lldsss.com/file/yu-heng/1796221113633_Snipaste_2026-12-02_22-18-14.png) |
+| ![环形](https://imgbed.lldsss.com/file/yu-heng/1796468547545_Codex__Window__2026-12-05_07.01_PM.png) | ![刻度](https://imgbed.lldsss.com/file/yu-heng/1796468556220_Codex__Window__2026-12-05_07.02_PM.png) |
 
 ## 功能
 
