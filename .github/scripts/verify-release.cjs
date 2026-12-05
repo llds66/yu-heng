@@ -1,4 +1,4 @@
-// 按 NSH 0.8.0 的完整应用更新格式校验清单和发布文件。
+// 按 NSH 0.8.1 的完整应用更新格式校验清单和发布文件。
 const { readFileSync, statSync } = require('node:fs');
 const { createHash, createPublicKey, verify } = require('node:crypto');
 const { join } = require('node:path');
