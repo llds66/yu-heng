@@ -1,6 +1,7 @@
 import { Buffer } from "buffer";
 import { expect, open, test } from "nsh/test";
 import type { StubRequest, StubResponse } from "nsh/test";
+import appConfig from "./nsh.json";
 import { CODEX_USAGE_URL } from "./src/providers/codex/api";
 import { positionPopover } from "./src/utils/popover-position";
 import { trayIcon, trayTooltip } from "./src/utils/tray-icon";
@@ -805,7 +806,7 @@ test("scrolls settings beneath a fixed header and persists the update switch", a
   expect(app.layout("text:设置")).toEqual(title);
   expect(app.layout(BACK)).toEqual(back);
   expect(app.shows("text:Yuheng")).toBe(true);
-  expect(app.shows("text:v.0.1.4")).toBe(true);
+  expect(app.shows(`text:v.${appConfig.version}`)).toBe(true);
   expect(app.shows("text:更新")).toBe(true);
   expect(app.layout("id:update-status")!.y).toBeGreaterThan(app.layout("text:Yuheng")!.y);
   expect(app.layout("text:相关链接")!.y).toBeGreaterThan(app.layout("id:update-status")!.y);
