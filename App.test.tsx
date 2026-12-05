@@ -122,6 +122,23 @@ test("loads usage at startup and refreshes five minutes later with the popup hid
   expect(app.texts()).toContain("55%");
 });
 
+test("shows the free account's 30-day quota without 5-hour or weekly cards", async () => {
+  const app = await openUsage({ body: {
+    plan_type: "free",
+    rate_limit: {
+      primary_window: { limit_window_seconds: 2_592_000, used_percent: 25, reset_at: TEST_TIME / 1000 + 2_592_000 },
+    },
+  } });
+  await app.reopen();
+  await app.waitFor("75%");
+  expect(app.shows("id:usage-window-30d")).toBe(true);
+  expect(app.shows("role:progressbar[30 天额度]")).toBe(true);
+  expect(app.shows("id:usage-window-5h")).toBe(false);
+  expect(app.shows("id:usage-window-7d")).toBe(false);
+  expect(app.texts()).toContain("30 天");
+  expect(app.texts()).toContain("(免费版)");
+});
+
 test("manual refresh keeps usage visible during loading and after a network failure", async () => {
   let requests = 0;
   const email = "person@example.com";

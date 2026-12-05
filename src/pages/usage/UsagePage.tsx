@@ -47,8 +47,15 @@ export function UsagePage(props: UsagePageProps) {
   return (
     <>
       <View class={props.usageStyle === "circular" || props.usageStyle === "gauge" ? "flex-row gap-4" : "gap-4"}>
-        <UsageProgress label="5h" accessibilityLabel="5 小时额度" usageStyle={props.usageStyle} usage={windows().session} now={props.now} />
-        <UsageProgress label="7d" accessibilityLabel="每周额度" usageStyle={props.usageStyle} usage={windows().weekly} now={props.now} />
+        {props.state.data?.plan !== "free" ? (
+          <>
+            <UsageProgress label="5h" accessibilityLabel="5 小时额度" usageStyle={props.usageStyle} usage={windows().session} now={props.now} />
+            <UsageProgress label="7d" accessibilityLabel="每周额度" usageStyle={props.usageStyle} usage={windows().weekly} now={props.now} />
+          </>
+        ) : null}
+        {props.state.data?.plan === "free" || windows().thirtyDay ? (
+          <UsageProgress label="30d" accessibilityLabel="30 天额度" usageStyle={props.usageStyle} usage={windows().thirtyDay} now={props.now} />
+        ) : null}
       </View>
       <View class="flex-1 justify-end border-t border-border pt-3" testID="usage-footer">
         {email() || plan() ? (

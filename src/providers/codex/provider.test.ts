@@ -60,6 +60,16 @@ test("keeps missing windows absent and bounds percentages without inventing rese
   expect(() => mapCodexUsage({ rate_limit: [], plan_type: "plus" })).toThrow("unexpected format");
 });
 
+test("maps a free account's 30-day window in either response slot", () => {
+  const window = { limit_window_seconds: 2_592_000, used_percent: 25, reset_at: 1_800_000_000 };
+  for (const rate_limit of [{ primary_window: window }, { secondary_window: window }]) {
+    const snapshot = mapCodexUsage({ plan_type: "free", rate_limit });
+    expect(snapshot.windows).toEqual([
+      { id: "thirty-day", label: "30 Days", usedPercent: 25, remainingPercent: 75, resetsAt: 1_800_000_000_000 },
+    ]);
+  }
+});
+
 test("rereads credentials once on 401 and uses the new token", async () => {
   let reads = 0;
   const provider = createCodexProvider(

@@ -7,6 +7,7 @@ export const CODEX_PROVIDER_ID = "codex";
 const WINDOWS = [
   { id: "five-hour", label: "5h Session", seconds: 18_000 },
   { id: "weekly", label: "Weekly", seconds: 604_800 },
+  { id: "thirty-day", label: "30 Days", seconds: 2_592_000 },
 ] as const;
 
 // 将 Codex 原始响应映射为统一额度快照，按窗口时长匹配并约束数值范围。
