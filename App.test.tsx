@@ -805,7 +805,7 @@ test("scrolls settings beneath a fixed header and persists the update switch", a
   expect(app.layout("text:设置")).toEqual(title);
   expect(app.layout(BACK)).toEqual(back);
   expect(app.shows("text:Yuheng")).toBe(true);
-  expect(app.shows("text:v.0.1.3")).toBe(true);
+  expect(app.shows("text:v.0.1.4")).toBe(true);
   expect(app.shows("text:更新")).toBe(true);
   expect(app.layout("id:update-status")!.y).toBeGreaterThan(app.layout("text:Yuheng")!.y);
   expect(app.layout("text:相关链接")!.y).toBeGreaterThan(app.layout("id:update-status")!.y);
