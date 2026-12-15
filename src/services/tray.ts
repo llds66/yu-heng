@@ -8,6 +8,7 @@ import { formatUsageTime } from "../utils/time";
 import { trayIcon, trayTooltip } from "../utils/tray-icon";
 import type { TrayLevels } from "../utils/tray-icon";
 import { getUsageWindows } from "../utils/usage-windows";
+import { createPopoverVisibility } from "./popover-visibility";
 
 // 浮窗默认尺寸（宽 280，高 220）。
 export const POPOVER_SIZE: Size = { width: 280, height: 220 };
@@ -17,18 +18,16 @@ export function createTray(usage: Accessor<UsageState>, refresh: () => Promise<v
   const open = signal(false);
   const position = signal<Point>();
   let popover: WindowRef | undefined;
-  let shown = false;
+  const visibility = createPopoverVisibility();
 
   // 隐藏浮窗并重置显示状态。
   function hide() {
-    shown = false;
+    visibility.hide();
     popover?.hide();
   }
 
-  // 显示浮窗：复用已创建窗口或首次创建，并贴近托盘图标定位。
-  function show(bounds: Bounds | null) {
-    if (shown) return;
-    shown = true;
+  // 复用已创建的浮窗或首次创建，并贴近托盘图标定位。
+  function display(bounds: Bounds | null) {
     const origin = positionPopover(bounds, displays(), POPOVER_SIZE);
     if (popover) {
       if (origin) popover.setBounds({ origin });
@@ -39,17 +38,24 @@ export function createTray(usage: Accessor<UsageState>, refresh: () => Promise<v
     }
   }
 
+  // 显示尚未显示的浮窗。
+  function show(bounds: Bounds | null) {
+    if (visibility.isShown()) return;
+    visibility.show();
+    display(bounds);
+  }
+
   // 绑定浮窗引用；首次显示时主动请求焦点，否则保持隐藏。
   function attach(ref: WindowRef) {
     popover = ref;
-    if (shown) {
+    if (visibility.isShown()) {
       popover.focus();
     } else hide();
   }
 
   // 焦点变化处理：失焦时立即隐藏浮窗。
   function onFocusChange({ focused }: { focused: boolean }) {
-    if (!focused && shown) hide();
+    if (!focused && visibility.blur()) popover?.hide();
   }
 
   if (platform.os === "windows") {
@@ -72,8 +78,11 @@ export function createTray(usage: Accessor<UsageState>, refresh: () => Promise<v
         icon: trayIcon(levels),
         tooltip: note ? `${trayTooltip(levels)}\n${note}` : trayTooltip(levels),
         onClick: ({ bounds }) => {
-          if (shown) hide();
-          else show(bounds);
+          if (visibility.toggle()) {
+            display(bounds);
+          } else {
+            popover?.hide();
+          }
         },
         menu: [
           { label: "刷新", disabled: status === "loading", onSelect: () => { void refresh(); } },
