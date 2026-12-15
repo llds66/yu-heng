@@ -18,17 +18,9 @@ export function createTray(usage: Accessor<UsageState>, refresh: () => Promise<v
   const position = signal<Point>();
   let popover: WindowRef | undefined;
   let shown = false;
-  let blurTimer: ReturnType<typeof setTimeout> | undefined;
-
-  // 取消待执行的失焦隐藏定时器。
-  function cancelBlur() {
-    clearTimeout(blurTimer);
-    blurTimer = undefined;
-  }
 
   // 隐藏浮窗并重置显示状态。
   function hide() {
-    cancelBlur();
     shown = false;
     popover?.hide();
   }
@@ -47,17 +39,17 @@ export function createTray(usage: Accessor<UsageState>, refresh: () => Promise<v
     }
   }
 
-  // 绑定浮窗引用；未处于显示状态时保持隐藏。
+  // 绑定浮窗引用；首次显示时主动请求焦点，否则保持隐藏。
   function attach(ref: WindowRef) {
     popover = ref;
-    if (!shown) hide();
+    if (shown) {
+      popover.focus();
+    } else hide();
   }
 
-  // 焦点变化处理：失焦时延迟隐藏，兼顾点击托盘时的显示/隐藏切换。
+  // 焦点变化处理：失焦时立即隐藏浮窗。
   function onFocusChange({ focused }: { focused: boolean }) {
-    cancelBlur();
-    // 点击托盘时可能先失焦，给同一次点击留出触发切换的时间。
-    if (!focused && shown) blurTimer = setTimeout(hide, 150);
+    if (!focused && shown) hide();
   }
 
   if (platform.os === "windows") {
@@ -66,7 +58,6 @@ export function createTray(usage: Accessor<UsageState>, refresh: () => Promise<v
     const removeTray = () => {
       if (!active) return;
       active = false;
-      cancelBlur();
       Tray.set(null);
     };
 
