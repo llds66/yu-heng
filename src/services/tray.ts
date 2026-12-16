@@ -26,7 +26,7 @@ export function createTray(usage: Accessor<UsageState>, refresh: () => Promise<v
     popover?.hide();
   }
 
-  // 复用已创建的浮窗或首次创建，并贴近托盘图标定位。
+  // 显示浮窗后异步刷新额度，复用服务的并发与限流处理。
   function display(bounds: Bounds | null) {
     const origin = positionPopover(bounds, displays(), POPOVER_SIZE);
     if (popover) {
@@ -36,6 +36,7 @@ export function createTray(usage: Accessor<UsageState>, refresh: () => Promise<v
       position.set(origin);
       open.set(true);
     }
+    void refresh();
   }
 
   // 显示尚未显示的浮窗。

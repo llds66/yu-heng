@@ -76,6 +76,186 @@ test("starts without a visible popover", async () => {
   expect(app.window("usage").state()).toBeNull();
 });
 
+test("opening refreshes cached usage and coalesces rapid reopen while a request is pending", async () => {
+  let requests = 0;
+  const app = await openUsage(() => {
+    requests += 1;
+    return requests === 1 ? quotas(15, 38) : { ...quotas(28, 38), delay: 1_000 };
+  });
+  await app.waitUntil(() => requests === 1);
+  app.clock!.pause();
+  await app.clock!.runFor(100);
+  await app.reopen();
+  expect(app.window("usage").state()).toMatchObject({ visible: true });
+  await app.clock!.runFor(100);
+  expect(app.texts()).toContain("41%");
+  expect(requests).toBe(2);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await app.keyboard.press("Escape");
+    await app.reopen();
+    expect(app.window("usage").state()).toMatchObject({ visible: true });
+  }
+  expect(requests).toBe(2);
+  await app.clock!.runFor(900);
+  await app.clock!.runFor(500);
+  expect(app.texts()).toContain("72%");
+  await app.press(SETTINGS);
+  await app.press("id:usage-style-circular");
+  await app.setColorScheme("dark");
+  await app.press(SETTINGS);
+  await app.press(BACK);
+  expect(requests).toBe(2);
+  await app.keyboard.press("Escape");
+  expect(requests).toBe(2);
+  await app.reopen();
+  expect(requests).toBe(3);
+});
+
+test("first opening reuses an in-flight startup request", async () => {
+  let requests = 0;
+  const app = await openUsage(() => { requests += 1; return { ...quotas(15, 38), delay: 1_000 }; });
+  app.clock!.pause();
+  await app.reopen();
+  expect(app.window("usage").state()).toMatchObject({ visible: true });
+  expect(requests).toBe(1);
+  await app.clock!.runFor(1_000);
+  await app.clock!.runFor(500);
+  expect(app.texts()).toContain("85%");
+  expect(requests).toBe(1);
+});
+
+test("opening refresh retargets an entrance only when the quota changes", async () => {
+  let requests = 0;
+  const app = await openUsage(() => {
+    requests += 1;
+    return requests === 1 ? quotas(15, 38) : { ...quotas(28, 38), delay: 250 };
+  });
+  await app.waitUntil(() => requests === 1);
+  app.clock!.pause();
+  await app.clock!.runFor(100);
+  await app.reopen();
+  await app.clock!.runFor(250);
+  expect(app.texts()).toContain("74%");
+  await app.clock!.runFor(100);
+  expect(app.texts()).toContain("73%");
+  await app.clock!.runFor(400);
+  expect(app.texts()).toContain("72%");
+  await app.keyboard.press("Escape");
+  await app.reopen();
+  await app.clock!.runFor(250);
+  expect(app.texts()).toContain("63%");
+  await app.clock!.runFor(250);
+  expect(app.texts()).toContain("72%");
+  expect(requests).toBe(3);
+});
+
+test("a failed refresh on opening retains the last successful quota", async () => {
+  let requests = 0;
+  const app = await openUsage(() => ++requests === 1 ? quotas(15, 38) : { error: "offline" });
+  await app.waitUntil(() => requests === 1);
+  await app.reopen();
+  await app.waitFor("网络不可用");
+  await app.waitFor("85%");
+  expect(requests).toBe(2);
+  expect(app.texts()).toContain("62%");
+});
+
+test("replays entrance on opening and returning from settings without refetching", async () => {
+  let requests = 0;
+  const app = await openUsage(() => { requests += 1; return quotas(15, 38); });
+  await app.waitUntil(() => requests === 1);
+  app.clock!.pause();
+  await app.clock!.runFor(100);
+  await app.reopen();
+  expect(app.texts()).toContain("0%");
+  await app.clock!.runFor(250);
+  expect(app.texts()).toContain("74%");
+  await app.setColorScheme("dark");
+  expect(app.texts()).toContain("74%");
+  await app.clock!.runFor(250);
+  expect(app.texts()).toContain("85%");
+  await app.keyboard.press("Escape");
+  await app.reopen();
+  expect(app.texts()).toContain("0%");
+  await app.clock!.runFor(500);
+  expect(app.texts()).toContain("85%");
+  await app.press(SETTINGS);
+  await app.press(BACK);
+  expect(app.texts()).toContain("0%");
+  await app.clock!.runFor(500);
+  expect(app.texts()).toContain("85%");
+  await app.press(SETTINGS);
+  await app.scroll("id:settings-scroll", 40);
+  await app.press("id:usage-style-circular");
+  expect(app.texts()).toContain("0%");
+  await app.clock!.runFor(500);
+  expect(app.texts()).toContain("85%");
+  await app.press(SETTINGS);
+  await app.scroll("id:settings-scroll", 40);
+  await app.press("id:usage-style-gauge");
+  expect(app.texts()).toContain("0%");
+  await app.clock!.runFor(500);
+  expect(app.texts()).toContain("85%");
+  expect(requests).toBe(3);
+});
+
+test("animates changed manual and automatic refreshes while retaining unchanged or failed values", async () => {
+  let requests = 0;
+  const app = await openUsage(() => {
+    requests += 1;
+    if (requests <= 2) return quotas(15, 38);
+    if (requests === 3 || requests === 5) return quotas(28, 38);
+    if (requests === 4) return { error: "offline" };
+    return quotas(10, 38);
+  });
+  await app.waitUntil(() => requests === 1);
+  app.clock!.pause();
+  await app.clock!.runFor(100);
+  await app.reopen();
+  await app.clock!.runFor(600);
+  expect(app.texts()).toContain("85%");
+  await app.press(REFRESH);
+  await app.clock!.runFor(250);
+  expect(app.texts()).toContain("74%");
+  await app.clock!.runFor(250);
+  expect(app.texts()).toContain("72%");
+  await app.press(REFRESH);
+  expect(app.texts()).toContain("72%");
+  await app.press(REFRESH);
+  expect(app.texts()).toContain("72%");
+  await app.clock!.runFor(250);
+  expect(app.texts()).toContain("72%");
+  await app.clock!.fastForward(300_000);
+  await app.clock!.runFor(250);
+  expect(app.texts()).toContain("88%");
+  await app.clock!.runFor(250);
+  expect(app.texts()).toContain("90%");
+  expect(requests).toBe(6);
+});
+
+test("restarts entrance cleanly after rapid popover reopen", async () => {
+  let requests = 0;
+  const app = await openUsage(() => { requests += 1; return quotas(15, 38); });
+  await app.waitUntil(() => requests === 1);
+  app.clock!.pause();
+  await app.clock!.runFor(100);
+  await app.reopen();
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await app.clock!.runFor(100);
+    expect(app.texts()).toContain("41%");
+    await app.keyboard.press("Escape");
+    await app.reopen();
+    expect(app.texts()).toContain("0%");
+  }
+  await app.clock!.runFor(250);
+  expect(app.texts()).toContain("74%");
+  await app.clock!.runFor(250);
+  expect(app.texts()).toContain("85%");
+  await app.clock!.runFor(500);
+  expect(app.texts()).toContain("85%");
+  expect(requests).toBe(5);
+});
+
 test("reopens the same popover and stays active after hiding it", async () => {
   const app = await openUsage();
   const popup = app.window("usage");
@@ -99,7 +279,7 @@ test("reopens the same popover and stays active after hiding it", async () => {
 
 test("loads usage at startup and refreshes five minutes later with the popup hidden", async () => {
   let requests = 0;
-  const app = await openUsage(() => ++requests === 1 ? quotas(16, 38) : quotas(25, 45));
+  const app = await openUsage(() => ++requests <= 2 ? quotas(16, 38) : quotas(25, 45));
   await app.waitUntil(() => requests === 1);
   expect(app.window("usage").state()).toBeNull();
 
@@ -114,9 +294,9 @@ test("loads usage at startup and refreshes five minutes later with the popup hid
 
   await app.keyboard.press("Escape");
   await app.clock!.fastForward(299_000);
-  expect(requests).toBe(1);
+  expect(requests).toBe(2);
   await app.clock!.fastForward(2_000);
-  await app.waitUntil(() => requests === 2);
+  await app.waitUntil(() => requests === 3);
   expect(app.window("usage").state()).toMatchObject({ visible: false });
   await app.reopen();
   await app.waitFor("75%");
@@ -148,8 +328,8 @@ test("manual refresh keeps usage visible during loading and after a network fail
   const email = "person@example.com";
   const app = await openUsage(() => {
     requests++;
-    if (requests === 1) return quotas(16, 38);
-    if (requests === 2) return { ...quotas(25, 42), delay: 500 };
+    if (requests <= 2) return quotas(16, 38);
+    if (requests === 3) return { ...quotas(25, 42), delay: 500 };
     return { error: "Offline" };
   }, email);
   await app.reopen();
@@ -157,7 +337,7 @@ test("manual refresh keeps usage visible during loading and after a network fail
   const updated = app.layout("text:刚刚更新")!;
   await app.dragAndHold(REFRESH, { x: 0, y: 0 }, { hold: 160 });
   try {
-    expect(requests).toBe(1);
+    expect(requests).toBe(2);
   } finally {
     await app.drop();
   }
@@ -170,7 +350,7 @@ test("manual refresh keeps usage visible during loading and after a network fail
   expect(app.texts()).not.toContain(email);
   expect(app.enabled(REFRESH)).toBe(false);
   await expect(app.press(REFRESH)).rejects.toMatchObject({ code: "ERR_NSH_TEST_DISABLED" });
-  expect(requests).toBe(2);
+  expect(requests).toBe(3);
   await app.clock!.fastForward(500);
   await app.waitFor("75%");
   expect(app.texts()).not.toContain("正在刷新…");
@@ -185,7 +365,7 @@ test("manual refresh keeps usage visible during loading and after a network fail
   expect(app.texts()).toContain("刚刚更新");
   expect(app.texts()).not.toContain(email);
   await app.clock!.fastForward(60_000);
-  expect(requests).toBe(3);
+  expect(requests).toBe(4);
 });
 
 test("shows a Chinese popover with neutral colors in light and dark mode", async () => {
@@ -226,7 +406,7 @@ test("shows a Chinese popover with neutral colors in light and dark mode", async
 
 test("aligns both quota rows as percentage and reset lengths change", async () => {
   let requests = 0;
-  const app = await openUsage(() => ++requests === 1
+  const app = await openUsage(() => ++requests <= 2
     ? quotas(100, 0, { session: 45, weekly: 604_800 })
     : quotas(0.6, 92, { session: 17_940, weekly: 601_200 }));
   await app.reopen();
@@ -400,13 +580,13 @@ test("opens and returns from the settings page in the same popover", async () =>
   await app.reopen();
   expect(app.shows("id:settings-page")).toBe(false);
   expect(app.shows(SETTINGS)).toBe(true);
-  expect(app.requests()).toHaveLength(1);
+  expect(app.requests()).toHaveLength(3);
 });
 
 test("switches both quota meters and restores the saved choice in a new instance", async () => {
   const data = quotas(16, 92);
   let requests = 0;
-  const app = await openUsage(() => ++requests === 1 ? data : quotas(65, 100));
+  const app = await openUsage(() => ++requests <= 2 ? data : quotas(65, 100));
   await app.reopen();
   await app.waitFor("text:84%");
   const sessionBar = "role:progressbar[5 小时额度]";
@@ -441,7 +621,7 @@ test("switches both quota meters and restores the saved choice in a new instance
   expect(app.shows("id:usage-window-5h >> id:usage-segment-9")).toBe(true);
   expect(app.shows("id:usage-window-5h >> id:usage-segment-9 >> id:usage-segment-fill")).toBe(false);
   expect(app.viewStyle("id:usage-window-7d >> id:usage-segment-0 >> id:usage-segment-fill")?.backgroundColor).toBe("#666666ff");
-  expect(app.requests()).toHaveLength(1);
+  expect(app.requests()).toHaveLength(2);
   await app.press(REFRESH);
   await app.waitFor("text:35%");
   expect(app.count("id:usage-meter-segmented")).toBe(2);
@@ -463,7 +643,7 @@ test("switches both quota meters and restores the saved choice in a new instance
 
 test("switches to circular meters with shared usage and restores the selection", async () => {
   let requests = 0;
-  const app = await openUsage(() => ++requests === 1 ? quotas(16, 92) : quotas(65, 100), "person@example.com");
+  const app = await openUsage(() => ++requests <= 2 ? quotas(16, 92) : quotas(65, 100), "person@example.com");
   await app.reopen();
   await app.waitFor("text:84%");
   const footer = app.layout(REFRESH)!;
@@ -473,7 +653,7 @@ test("switches to circular meters with shared usage and restores the selection",
   await app.waitUntil(() => storedSettings(app.storage())?.usageStyle === "circular");
   expect(app.shows("id:settings-page")).toBe(false);
   expect(app.count("id:usage-meter-circular")).toBe(2);
-  expect(app.requests()).toHaveLength(1);
+  expect(app.requests()).toHaveLength(2);
   expect(app.texts()).toContain("84%");
   expect(app.texts()).toContain("8%");
   expect(app.texts()).toContain("5 小时");
@@ -606,7 +786,7 @@ test("toggles account blur without changing the text, layout, or usage", async (
   expect(app.shows(BLUR_ACCOUNT)).toBe(true);
   expect(app.texts()).toContain(email);
   expect(app.texts()).toContain("(Plus)");
-  expect(app.requests()).toHaveLength(1);
+  expect(app.requests()).toHaveLength(2);
 });
 
 test("shows an email without inventing a missing subscription", async () => {
@@ -626,7 +806,7 @@ test("updates the countdown and snapshot age while the popover stays open", asyn
   await app.clock!.fastForward(61_000);
   expect(app.texts()).toContain("4 小时 59 分钟");
   expect(app.texts()).toContain("1 分钟前更新");
-  expect(app.requests()).toHaveLength(1);
+  expect(app.requests()).toHaveLength(2);
 });
 
 test("identifies a timeout without inventing usage", async () => {
@@ -663,8 +843,8 @@ test("retries a 5xx after one minute without dropping cached usage", async () =>
   let requests = 0;
   const app = await openUsage(() => {
     requests++;
-    if (requests === 1) return quotas(16, 38);
-    if (requests === 2) return { status: 503 };
+    if (requests <= 2) return quotas(16, 38);
+    if (requests === 3) return { status: 503 };
     return quotas(25, 42);
   });
   await app.reopen();
@@ -673,23 +853,23 @@ test("retries a 5xx after one minute without dropping cached usage", async () =>
   await app.waitFor("服务暂不可用");
   expect(app.texts()).toContain("84%");
   await app.clock!.fastForward(59_000);
-  expect(requests).toBe(2);
+  expect(requests).toBe(3);
   await app.clock!.fastForward(2_000);
   await app.waitFor("75%");
-  expect(requests).toBe(3);
+  expect(requests).toBe(4);
 });
 
 test("refreshes on wake when the scheduled refresh is overdue", async () => {
   let requests = 0;
-  const app = await openUsage(() => ++requests === 1 ? quotas(16, 38) : quotas(25, 45));
+  const app = await openUsage(() => ++requests <= 2 ? quotas(16, 38) : quotas(25, 45));
   await app.reopen();
   await app.waitFor("84%");
   await app.wake();
-  expect(requests).toBe(1);
+  expect(requests).toBe(2);
   await app.clock!.setSystemTime(TEST_TIME + 600_000);
   await app.wake();
   await app.waitFor("75%");
-  expect(requests).toBe(2);
+  expect(requests).toBe(3);
 });
 
 test("tray bars change independently and distinguish unknown from zero", () => {
@@ -743,7 +923,7 @@ test("switches to gauge without fetching and restores it with missing data", asy
   await app.press("id:usage-style-gauge");
   await app.waitUntil(() => storedSettings(app.storage())?.usageStyle === "gauge");
   expect(app.shows("id:settings-page")).toBe(false);
-  expect(app.requests()).toHaveLength(1);
+  expect(app.requests()).toHaveLength(2);
   expect(app.count("id:usage-meter-gauge")).toBe(2);
   expect(app.layout(REFRESH)).toEqual(footer);
   expect(app.layout("id:usage-content")?.height).toBe(116);
@@ -794,7 +974,7 @@ test("persists appearance and follows system changes when selected", async () =>
   await app.waitUntil(() => storedSettings(app.storage())?.appearance === "dark");
   await app.press(BACK);
   expect(app.viewStyle("id:usage-popover")?.backgroundColor).toBe("#171717ff");
-  expect(app.requests()).toHaveLength(1);
+  expect(app.requests()).toHaveLength(2);
   const saved = app.storage();
   app.dispose();
   const restarted = await openUsage(quotas(16, 38), undefined, saved);
@@ -813,7 +993,7 @@ test("returns to usage when choosing the current style", async () => {
   await app.press("id:usage-style-linear");
   expect(app.shows("id:settings-page")).toBe(false);
   expect(app.count("id:usage-meter-linear")).toBe(2);
-  expect(app.requests()).toHaveLength(1);
+  expect(app.requests()).toHaveLength(2);
 });
 
 test("scrolls settings beneath a fixed header and persists the update switch", async () => {
@@ -860,7 +1040,7 @@ test("scrolls settings beneath a fixed header and persists the update switch", a
   expect(app.accessibility("id:settings-auto-update")?.checked).toBe("true");
   expect(app.accessibility("id:settings-launch-at-login")?.checked).toBe("false");
   await app.waitUntil(() => storedSettings(app.storage())?.autoUpdate === true);
-  expect(app.requests()).toHaveLength(1);
+  expect(app.requests()).toHaveLength(2);
   await app.press(BACK);
   await app.press(SETTINGS);
   await app.scroll("id:settings-scroll", 500);
