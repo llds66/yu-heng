@@ -1,5 +1,25 @@
 import { expect, open, test } from "nsh/test";
 
+test("prepares zero before showing and uses the latest hidden refresh", async () => {
+  const app = await open("./usageTransitionFixture.tsx", { clock: { time: 0 } });
+  app.clock!.pause();
+  await app.press("set-85");
+  await app.clock!.runFor(500);
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    await app.press("hide");
+    await app.press("prepare");
+    expect(app.texts()).toContain("0.00");
+    await app.press("set-72");
+    expect(app.texts()).toContain("0.00");
+    await app.press("show");
+    expect(app.texts()).toContain("0.00");
+    await app.clock!.runFor(250);
+    expect(app.texts()).toContain("63.00");
+    await app.clock!.runFor(250);
+    expect(app.texts()).toContain("72.00");
+  }
+});
+
 test("interpolates time-based updates and retargets from the current value", async () => {
   const app = await open("./usageTransitionFixture.tsx", { clock: { time: 0 } });
   app.clock!.pause();

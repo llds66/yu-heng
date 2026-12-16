@@ -14,7 +14,7 @@ import { createPopoverVisibility } from "./popover-visibility";
 export const POPOVER_SIZE: Size = { width: 280, height: 180 };
 
 // 创建托盘交互：管理浮窗的显示状态、位置与失焦隐藏。
-export function createTray(usage: Accessor<UsageState>, refresh: () => Promise<void>) {
+export function createTray(usage: Accessor<UsageState>, refresh: () => Promise<void>, prepareEntrance: () => void) {
   const open = signal(false);
   const position = signal<Point>();
   let popover: WindowRef | undefined;
@@ -28,6 +28,7 @@ export function createTray(usage: Accessor<UsageState>, refresh: () => Promise<v
 
   // 显示浮窗后异步刷新额度，复用服务的并发与限流处理。
   function display(bounds: Bounds | null) {
+    prepareEntrance();
     const origin = positionPopover(bounds, displays(), POPOVER_SIZE);
     if (popover) {
       if (origin) popover.setBounds({ origin });

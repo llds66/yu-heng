@@ -13,7 +13,7 @@ import { useUsageTransitions } from "./src/composables/useUsageTransitions";
 function App() {
   const usage = createUsageService(codexProvider);
   const usageTransitions = useUsageTransitions(() => usage.state().data);
-  const tray = createTray(usage.state, usage.refresh);
+  const tray = createTray(usage.state, usage.refresh, usageTransitions.prepareEntrance);
   const settings = createSettingsStore();
   const updater = createUpdaterService({
     isAutoUpdateEnabled: () => settings.autoUpdate() && !settings.autoUpdateBusy(),

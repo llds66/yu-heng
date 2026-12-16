@@ -17,6 +17,7 @@ export function useUsageTransitions(snapshot: Accessor<UsageSnapshot | null>) {
   const trails = Object.fromEntries(ids.map((id) => [id, signal<UsageTrail | null>(null)])) as Record<(typeof ids)[number], Signal<UsageTrail | null>>;
   const transitions = new Map<string, { from: number; target: number; started: number; duration: number; active: boolean; frame?: number }>();
   let visible = false;
+  let prepared = false;
 
   // 按实际时间计算三次缓出插值，避免帧率影响动画时长。
   function sample(transition: { from: number; target: number; started: number; duration: number }, now: number) {
@@ -69,10 +70,30 @@ export function useUsageTransitions(snapshot: Accessor<UsageSnapshot | null>) {
     transition.frame = requestAnimationFrame(tick);
   }
 
+  // 窗口显示前清除旧帧，等待可见后再启动入场。
+  function prepareEntrance() {
+    visible = false;
+    prepared = true;
+    const reduced = reduceMotion();
+    batch(() => {
+      for (const id of ids) {
+        const transition = transitions.get(id);
+        if (transition) {
+          transition.active = false;
+          cancelAnimationFrame(transition.frame);
+          transition.frame = undefined;
+        }
+        values[id].set(reduced ? (transition?.target ?? 0) : 0);
+        trails[id].set(null);
+      }
+    });
+  }
+
   // 只在首页从不可见变为可见时重播入场；隐藏时停止后台动画。
   function setVisible(next: boolean) {
     if (next === visible) return;
     visible = next;
+    prepared = false;
     if (!visible) {
       for (const id of ids) {
         const transition = transitions.get(id);
@@ -97,6 +118,7 @@ export function useUsageTransitions(snapshot: Accessor<UsageSnapshot | null>) {
   effect(() => {
     const data = snapshot();
     const reduced = reduceMotion();
+    if (prepared) return;
     for (const id of ids) {
       const target = data?.windows.find((window) => window.id === id)?.remainingPercent;
       if (typeof target === "number" && Number.isFinite(target) && target >= 0 && target <= 100) update(id, target, reduced);
@@ -108,5 +130,5 @@ export function useUsageTransitions(snapshot: Accessor<UsageSnapshot | null>) {
       cancelAnimationFrame(transition.frame);
     }
   });
-  return { values, trails, setVisible };
+  return { values, trails, setVisible, prepareEntrance };
 }

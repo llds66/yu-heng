@@ -24,6 +24,7 @@ function Fixture() {
     <Button onPress={() => { const current = snapshot(); if (current) snapshot.set({ ...current, windows: [...current.windows].reverse() }); }}><Text>reverse</Text></Button>
     <Button onPress={() => snapshot.set(null)}><Text>clear</Text></Button>
     <Button onPress={() => { visible.set(false); transitions.setVisible(false); }}><Text>hide</Text></Button>
+    <Button onPress={() => transitions.prepareEntrance()}><Text>prepare</Text></Button>
     <Button onPress={() => { transitions.setVisible(true); visible.set(true); }}><Text>show</Text></Button>
     {(["linear", "segmented", "circular", "gauge"] as const).map((value) => <Button onPress={() => { transitions.setVisible(false); style.set(value); transitions.setVisible(true); }}><Text>{value}</Text></Button>)}
     <Text testID="current">{values["five-hour"]().toFixed(2)}</Text>
