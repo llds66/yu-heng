@@ -1,13 +1,20 @@
-import { cleanup, effect, reduceMotion, signal } from "nsh";
+import { batch, cleanup, effect, reduceMotion, signal } from "nsh";
 import type { Accessor, Signal } from "nsh";
 import type { UsageSnapshot } from "../core/types";
 
 const TRANSITION_DURATION_MS = 500;
 
+// 拖尾跟随可见的额度运动，方向决定渐隐方向。
+export interface UsageTrail {
+  opacity: number;
+  direction: "increase" | "decrease";
+}
+
 // 每个额度周期独立保存当前值，跨页面与图表样式切换继续复用。
 export function useUsageTransitions(snapshot: Accessor<UsageSnapshot | null>) {
   const ids = ["five-hour", "weekly", "thirty-day"] as const;
   const values = Object.fromEntries(ids.map((id) => [id, signal(0)])) as Record<(typeof ids)[number], Signal<number>>;
+  const trails = Object.fromEntries(ids.map((id) => [id, signal<UsageTrail | null>(null)])) as Record<(typeof ids)[number], Signal<UsageTrail | null>>;
   const transitions = new Map<string, { from: number; target: number; started: number; duration: number; active: boolean; frame?: number }>();
   let visible = false;
 
@@ -29,19 +36,30 @@ export function useUsageTransitions(snapshot: Accessor<UsageSnapshot | null>) {
     }
     const transition = { from, target, started: now, duration: TRANSITION_DURATION_MS, active: false, frame: undefined as number | undefined };
     transitions.set(id, transition);
+    const direction = target > from ? "increase" : "decrease";
     if (!visible || reduced || from === target) {
       transition.from = target;
-      values[id].set(target);
+      batch(() => {
+        values[id].set(target);
+        trails[id].set(null);
+      });
       return;
     }
-    values[id].set(from);
+    batch(() => {
+      values[id].set(from);
+      trails[id].set({ opacity: 1, direction });
+    });
     transition.active = true;
     // 每一帧同时更新图形和数字读取的响应式值。
     function tick() {
       if (!visible || !transition.active || transitions.get(id) !== transition) return;
       const now = performance.now();
       const current = sample(transition, now);
-      values[id].set(current);
+      const opacity = Math.max(0, 1 - (now - transition.started) / transition.duration);
+      batch(() => {
+        values[id].set(current);
+        trails[id].set(opacity > 0 ? { opacity, direction } : null);
+      });
       if (now - transition.started < transition.duration) transition.frame = requestAnimationFrame(tick);
       else {
         transition.active = false;
@@ -64,6 +82,7 @@ export function useUsageTransitions(snapshot: Accessor<UsageSnapshot | null>) {
         transition.frame = undefined;
         transition.from = transition.target;
         values[id].set(transition.target);
+        trails[id].set(null);
       }
       return;
     }
@@ -89,5 +108,5 @@ export function useUsageTransitions(snapshot: Accessor<UsageSnapshot | null>) {
       cancelAnimationFrame(transition.frame);
     }
   });
-  return { values, setVisible };
+  return { values, trails, setVisible };
 }

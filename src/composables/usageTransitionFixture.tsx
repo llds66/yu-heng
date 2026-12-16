@@ -8,6 +8,7 @@ import { useUsageTransitions } from "./useUsageTransitions";
 function Fixture() {
   const snapshot = signal<UsageSnapshot | null>(null);
   const style = signal<UsageStyle>("linear");
+  const visible = signal(true);
   const transitions = useUsageTransitions(snapshot);
   const values = transitions.values;
   transitions.setVisible(true);
@@ -19,15 +20,15 @@ function Fixture() {
     ] });
   }
   return <View>
-    {[85, 72, 90, 55, 85.32, 74.68, 99.5, 0.45].map((value) => <Button onPress={() => setValue(value)}><Text>{`set-${value}`}</Text></Button>)}
+    {[0, 51, 60, 75, 92, 100, 85, 72, 90, 55, 85.32, 74.68, 99.5, 0.45].map((value) => <Button onPress={() => setValue(value)}><Text>{`set-${value}`}</Text></Button>)}
     <Button onPress={() => { const current = snapshot(); if (current) snapshot.set({ ...current, windows: [...current.windows].reverse() }); }}><Text>reverse</Text></Button>
     <Button onPress={() => snapshot.set(null)}><Text>clear</Text></Button>
-    <Button onPress={() => transitions.setVisible(false)}><Text>hide</Text></Button>
-    <Button onPress={() => transitions.setVisible(true)}><Text>show</Text></Button>
+    <Button onPress={() => { visible.set(false); transitions.setVisible(false); }}><Text>hide</Text></Button>
+    <Button onPress={() => { transitions.setVisible(true); visible.set(true); }}><Text>show</Text></Button>
     {(["linear", "segmented", "circular", "gauge"] as const).map((value) => <Button onPress={() => { transitions.setVisible(false); style.set(value); transitions.setVisible(true); }}><Text>{value}</Text></Button>)}
     <Text testID="current">{values["five-hour"]().toFixed(2)}</Text>
     <Text testID="weekly">{values.weekly().toFixed(2)}</Text>
-    <UsageProgress label="5h" accessibilityLabel="5 小时额度" usageStyle={style()} usage={snapshot()?.windows.find((window) => window.id === "five-hour")} animatedValue={values["five-hour"]()} now={0} />
+    <UsageProgress label="5h" accessibilityLabel="5 小时额度" usageStyle={style()} usage={snapshot()?.windows.find((window) => window.id === "five-hour")} animatedValue={values["five-hour"]()} trail={transitions.trails["five-hour"]()} breathingEnabled={visible()} now={0} />
   </View>;
 }
 mount(Fixture);

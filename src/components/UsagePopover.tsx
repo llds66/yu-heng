@@ -5,13 +5,14 @@ import { UsagePage } from "../pages/usage/UsagePage";
 import type { UsageStyle } from "../core/types";
 import type { UsageState } from "../stores/usage";
 import type { Accessor } from "nsh";
+import type { UsageTrail } from "../composables/useUsageTransitions";
 import type { Appearance } from "../stores/settings";
 import type { UpdaterState } from "../services/updater";
 
 // 额度浮窗属性：接收额度状态、展示样式与交互回调。
 interface UsagePopoverProps {
   state: UsageState;
-  usageTransitions: { values: Record<"five-hour" | "weekly" | "thirty-day", Accessor<number>>; setVisible: (visible: boolean) => void };
+  usageTransitions: { values: Record<"five-hour" | "weekly" | "thirty-day", Accessor<number>>; trails: Record<"five-hour" | "weekly" | "thirty-day", Accessor<UsageTrail | null>>; setVisible: (visible: boolean) => void };
   usageStyle: UsageStyle;
   accountBlurred: boolean;
   appearance: Appearance;
@@ -91,6 +92,8 @@ export function UsagePopover(props: UsagePopoverProps) {
         <UsagePage
           state={props.state}
           usageTransitions={props.usageTransitions.values}
+          usageTrails={props.usageTransitions.trails}
+          breathingEnabled={!!window.state()?.visible}
           usageStyle={props.usageStyle}
           now={now()}
           onRefresh={props.onRefresh}

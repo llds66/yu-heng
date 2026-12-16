@@ -1,6 +1,7 @@
 import { computed, Text, View } from "nsh";
 import { Tooltip } from "nsh/base";
 import type { UsageStyle, UsageWindow } from "../../core/types";
+import type { UsageTrail } from "../../composables/useUsageTransitions";
 import { formatResetCountdown, formatResetTime } from "../../utils/time";
 import { UsageMeter } from "./meters/UsageMeter";
 import { CircularMeter } from "./meters/CircularMeter";
@@ -16,6 +17,8 @@ interface UsageProgressProps {
   usageStyle: UsageStyle;
   usage?: UsageWindow;
   animatedValue: number;
+  trail?: UsageTrail | null;
+  breathingEnabled?: boolean;
   now: number;
 }
 
@@ -78,6 +81,8 @@ export function UsageProgress(props: UsageProgressProps) {
         <UsageMeter
           usageStyle={props.usageStyle}
           value={remaining()}
+          trail={props.trail}
+          breathingEnabled={props.breathingEnabled}
           lowQuota={lowQuota()}
           accessibilityLabel={lowQuota() ? `${props.accessibilityLabel}，余量低` : props.accessibilityLabel}
         />

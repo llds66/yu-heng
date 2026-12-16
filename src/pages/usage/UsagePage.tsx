@@ -2,6 +2,7 @@ import { computed, Text, View } from "nsh";
 import type { UsageStyle } from "../../core/types";
 import type { UsageState } from "../../stores/usage";
 import type { Accessor } from "nsh";
+import type { UsageTrail } from "../../composables/useUsageTransitions";
 import { formatUsageAge } from "../../utils/time";
 import { getUsageWindows } from "../../utils/usage-windows";
 import { UsageProgress } from "../../components/usage/UsageProgress";
@@ -13,6 +14,8 @@ import settings from "../../components/icons/settings.svg";
 interface UsagePageProps {
   state: UsageState;
   usageTransitions: Record<"five-hour" | "weekly" | "thirty-day", Accessor<number>>;
+  usageTrails: Record<"five-hour" | "weekly" | "thirty-day", Accessor<UsageTrail | null>>;
+  breathingEnabled: boolean;
   usageStyle: UsageStyle;
   now: number;
   onRefresh: () => Promise<void>;
@@ -42,12 +45,12 @@ export function UsagePage(props: UsagePageProps) {
       >
         {props.state.data?.plan !== "free" ? (
           <>
-            <UsageProgress label="5h" accessibilityLabel="5 小时额度" usageStyle={props.usageStyle} usage={windows().session} animatedValue={props.usageTransitions["five-hour"]()} now={props.now} />
-            <UsageProgress label="7d" accessibilityLabel="每周额度" usageStyle={props.usageStyle} usage={windows().weekly} animatedValue={props.usageTransitions.weekly()} now={props.now} />
+            <UsageProgress label="5h" accessibilityLabel="5 小时额度" usageStyle={props.usageStyle} usage={windows().session} animatedValue={props.usageTransitions["five-hour"]()} trail={props.usageTrails["five-hour"]()} breathingEnabled={props.breathingEnabled} now={props.now} />
+            <UsageProgress label="7d" accessibilityLabel="每周额度" usageStyle={props.usageStyle} usage={windows().weekly} animatedValue={props.usageTransitions.weekly()} trail={props.usageTrails.weekly()} breathingEnabled={props.breathingEnabled} now={props.now} />
           </>
         ) : null}
         {props.state.data?.plan === "free" || windows().thirtyDay ? (
-          <UsageProgress label="30d" accessibilityLabel="30 天额度" usageStyle={props.usageStyle} usage={windows().thirtyDay} animatedValue={props.usageTransitions["thirty-day"]()} now={props.now} />
+          <UsageProgress label="30d" accessibilityLabel="30 天额度" usageStyle={props.usageStyle} usage={windows().thirtyDay} animatedValue={props.usageTransitions["thirty-day"]()} trail={props.usageTrails["thirty-day"]()} breathingEnabled={props.breathingEnabled} now={props.now} />
         ) : null}
       </View>
       <View class="flex-1 justify-end border-t border-border pt-3" testID="usage-footer">
