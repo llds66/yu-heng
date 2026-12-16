@@ -62,6 +62,8 @@ export function UsagePopover(props: UsagePopoverProps) {
       {settingsOpen() ? (
         <SettingsPage
           usageStyle={props.usageStyle}
+          account={props.state.data}
+          accountBlurred={props.accountBlurred}
           appearance={props.appearance}
           autoUpdate={props.autoUpdate}
           autoUpdateBusy={props.autoUpdateBusy}
@@ -69,6 +71,7 @@ export function UsagePopover(props: UsagePopoverProps) {
           updaterState={props.updaterState}
           onAppearanceChange={props.onAppearanceChange}
           onUsageStyleChange={selectUsageStyle}
+          onAccountBlurredChange={props.onAccountBlurredChange}
           onAutoUpdateChange={props.onAutoUpdateChange}
           onCheckUpdate={props.onCheckUpdate}
           onDownloadUpdate={props.onDownloadUpdate}
@@ -79,9 +82,7 @@ export function UsagePopover(props: UsagePopoverProps) {
         <UsagePage
           state={props.state}
           usageStyle={props.usageStyle}
-          accountBlurred={props.accountBlurred}
           now={now()}
-          onAccountBlurredChange={props.onAccountBlurredChange}
           onRefresh={props.onRefresh}
           onOpenSettings={() => settingsOpen.set(true)}
         />

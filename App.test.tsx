@@ -137,6 +137,9 @@ test("shows the free account's 30-day quota without 5-hour or weekly cards", asy
   expect(app.shows("id:usage-window-5h")).toBe(false);
   expect(app.shows("id:usage-window-7d")).toBe(false);
   expect(app.texts()).toContain("30 天");
+  expect(app.texts()).not.toContain("(免费版)");
+  await app.press(SETTINGS);
+  await app.scroll("id:settings-scroll", 120);
   expect(app.texts()).toContain("(免费版)");
 });
 
@@ -164,7 +167,7 @@ test("manual refresh keeps usage visible during loading and after a network fail
   expect(refreshing).toMatchObject({ y: updated.y, height: updated.height });
   expect(refreshing.x + refreshing.width).toBe(updated.x + updated.width);
   expect(app.texts()).toContain("84%");
-  expect(app.texts()).toContain(email);
+  expect(app.texts()).not.toContain(email);
   expect(app.enabled(REFRESH)).toBe(false);
   await expect(app.press(REFRESH)).rejects.toMatchObject({ code: "ERR_NSH_TEST_DISABLED" });
   expect(requests).toBe(2);
@@ -180,7 +183,7 @@ test("manual refresh keeps usage visible during loading and after a network fail
   expect(app.texts()).toContain("75%");
   expect(app.texts()).toContain("58%");
   expect(app.texts()).toContain("刚刚更新");
-  expect(app.texts()).toContain(email);
+  expect(app.texts()).not.toContain(email);
   await app.clock!.fastForward(60_000);
   expect(requests).toBe(3);
 });
@@ -189,21 +192,17 @@ test("shows a Chinese popover with neutral colors in light and dark mode", async
   const app = await openUsage(quotas(80, 38));
   await app.reopen();
   await app.waitFor("20%");
-  expect(app.texts()).toContain("(Plus)");
+  expect(app.texts()).not.toContain("(Plus)");
   expect(app.shows("id:usage-email")).toBe(false);
-  const plan = app.layout("id:usage-plan")!;
-  const visibilityButton = app.layout(BLUR_ACCOUNT)!;
   const panel = app.layout("id:usage-popover")!;
-  expect(plan.x).toBe(panel.x + 17);
-  expect(visibilityButton.x + visibilityButton.width).toBe(panel.x + panel.width - 17);
   expect(app.texts()).not.toContain("更多");
   expect(app.texts().some((text) => text.startsWith("已用"))).toBe(false);
-  expect(app.window("usage").state()).toMatchObject({ contentBounds: { size: { width: 280, height: 220 } } });
+  expect(app.window("usage").state()).toMatchObject({ contentBounds: { size: { width: 280, height: 180 } } });
   const session = app.layout("role:progressbar[5 小时额度，余量低]");
   const weekly = app.layout("role:progressbar[每周额度]");
   expect(session).toMatchObject({ height: 7, clipped: false });
   expect(weekly).toMatchObject({ height: 7, clipped: false });
-  expect(weekly!.y - session!.y).toBe(68);
+  expect(weekly!.y - session!.y).toBe(64);
   expect(app.viewStyle("id:usage-popover")?.backgroundColor).toBe("#ffffffff");
   expect(app.layout(REFRESH)).toMatchObject({ width: 16, height: 16, clipped: false });
   expect(app.viewStyle(REFRESH)?.backgroundColor).toBeFalsy();
@@ -262,47 +261,51 @@ test("aligns both quota rows as percentage and reset lengths change", async () =
   expect(readQuota("7d", "每周额度，余量低", "8%", "6 天 23 小时")).toEqual(weekly);
 });
 
-test("keeps the footer spacing and account alignment in both color schemes", async () => {
+test("keeps the footer and settings account aligned in both color schemes", async () => {
   const email = `${"account-name-".repeat(4)}@example.com`;
   const app = await openUsage(quotas(16, 38), email);
   await app.reopen();
-  await app.waitFor("id:usage-email");
+  await app.waitFor("text:刚刚更新");
 
   for (const scheme of ["light", "dark"] as const) {
     await app.setColorScheme(scheme);
     const panel = app.layout("id:usage-popover")!;
     const footer = app.layout("id:usage-footer")!;
-    const account = app.layout("id:usage-account")!;
-    const divider = app.layout("id:usage-account-divider")!;
-    const address = app.layout("id:usage-email")!;
-    const plan = app.layout("id:usage-plan")!;
-    const visibilityButton = app.layout(BLUR_ACCOUNT)!;
     const weeklyReset = app.layout("text:7 天")!;
     const updated = app.layout("text:刚刚更新")!;
     const settings = app.layout(SETTINGS)!;
     const refresh = app.layout(REFRESH)!;
-    expect(weeklyReset).toMatchObject({ y: panel.y + 120, height: 16, clipped: false });
+    expect(weeklyReset).toMatchObject({ y: panel.y + 116, height: 16, clipped: false });
     expect(app.shows("text:Codex")).toBe(false);
-    expect(address).toMatchObject({ x: footer.x, y: plan.y, height: 16, clipped: false });
-    expect(plan.clipped).toBe(false);
     expect(updated.clipped).toBe(false);
-    const updatedColor = app.spanStyle("text:刚刚更新").color;
-    expect(app.spanStyle(`text:${email}`).color).toBe(updatedColor);
-    expect(app.spanStyle("text:(Plus)").color).toBe(updatedColor);
-    expect(plan.x - (address.x + address.width)).toBe(4);
-    expect(plan.x + plan.width).toBeLessThan(visibilityButton.x);
     const gapAbove = footer.y - (weeklyReset.y + weeklyReset.height);
-    const gapBelow = account.y - (footer.y + 1);
-    expect([gapAbove, gapBelow]).toEqual([10, 12]);
-    expect(divider).toMatchObject({ x: footer.x, width: footer.width, height: 1, clipped: false });
-    expect(divider.y - (account.y + account.height)).toBe(8);
-    expect(updated.y - (divider.y + divider.height)).toBe(10);
+    expect(gapAbove).toBe(10);
     expect(refresh).toMatchObject({ y: updated.y, height: updated.height });
-    expect(settings).toMatchObject({ x: address.x, y: refresh.y, height: refresh.height, clipped: false });
+    expect(settings).toMatchObject({ x: footer.x, y: refresh.y, height: refresh.height, clipped: false });
     expect(updated.x - (settings.x + settings.width)).toBeGreaterThan(8);
     expect(refresh.x - (updated.x + updated.width)).toBe(8);
-    expect(visibilityButton).toMatchObject({ x: refresh.x, width: refresh.width, height: refresh.height, clipped: false });
     expect(panel.y + panel.height - (refresh.y + refresh.height)).toBe(10);
+  }
+  await app.press(SETTINGS);
+  expect(app.layout("id:settings-account")!.y).toBeGreaterThan(app.layout("id:usage-style-gauge")!.y);
+  expect(app.layout("id:settings-auto-update")!.y).toBeGreaterThan(app.layout("id:settings-account")!.y);
+  await app.scroll("id:settings-scroll", 120);
+  for (const scheme of ["light", "dark"] as const) {
+    await app.setColorScheme(scheme);
+    const address = app.layout("id:usage-email")!;
+    const viewport = app.layout("id:account-email-scroll")!;
+    const plan = app.layout("id:usage-plan")!;
+    const button = app.layout(BLUR_ACCOUNT)!;
+    const label = app.layout("text:账号")!;
+    expect(address).toMatchObject({ y: plan.y, height: 16 });
+    expect(viewport.clipped).toBe(false);
+    expect(address.width).toBeGreaterThan(viewport.width);
+    expect(label.y + label.height / 2).toBe(address.y + address.height / 2);
+    expect(address.x).toBeGreaterThan(label.x + label.width);
+    expect(plan.clipped).toBe(false);
+    expect(plan.x - (viewport.x + viewport.width)).toBe(4);
+    expect(plan.x + plan.width).toBeLessThan(button.x);
+    expect(button.clipped).toBe(false);
   }
 });
 
@@ -311,12 +314,11 @@ test("opens and returns from the settings page in the same popover", async () =>
   const app = await openUsage(quotas(16, 38), email);
   await app.reopen();
   await app.waitFor("text:刚刚更新");
-  await app.press(BLUR_ACCOUNT);
   expect(app.viewStyle(SETTINGS)?.backgroundColor).toBeFalsy();
 
   await app.press(SETTINGS);
   expect(app.windowIds()).toEqual(["usage"]);
-  expect(app.window("usage").state()).toMatchObject({ contentBounds: { size: { width: 280, height: 220 } } });
+  expect(app.window("usage").state()).toMatchObject({ contentBounds: { size: { width: 280, height: 180 } } });
   expect(app.texts()).toContain("样式");
   for (const title of ["线性进度条", "分段状态条", "环形进度", "刻度仪表"]) {
     expect(app.texts()).not.toContain(title);
@@ -326,6 +328,7 @@ test("opens and returns from the settings page in the same popover", async () =>
   expect(app.accessibility("id:usage-style-linear")?.selected).toBe(true);
   expect(app.accessibility("id:usage-style-segmented")?.selected).toBe(false);
   expect(app.enabled("role:button[分段状态条]")).toBe(true);
+  await app.scroll("id:settings-scroll", 40);
 
   for (const scheme of ["light", "dark"] as const) {
     await app.setColorScheme(scheme);
@@ -386,9 +389,9 @@ test("opens and returns from the settings page in the same popover", async () =>
 
   await app.press(BACK);
   expect(app.shows("id:settings-page")).toBe(false);
-  expect(app.texts()).toContain(email);
+  expect(app.texts()).not.toContain(email);
   expect(app.texts()).toContain("84%");
-  expect(app.shows(SHOW_ACCOUNT)).toBe(true);
+  expect(app.shows(BLUR_ACCOUNT)).toBe(false);
   expect(app.enabled(REFRESH)).toBe(true);
 
   await app.press(SETTINGS);
@@ -409,6 +412,7 @@ test("switches both quota meters and restores the saved choice in a new instance
   const sessionBar = "role:progressbar[5 小时额度]";
   const weeklyBar = "role:progressbar[每周额度，余量低]";
   const meterLayouts = [app.layout(sessionBar), app.layout(weeklyBar)];
+  const contentLayout = app.layout("id:usage-content");
   expect(app.count("id:usage-meter-linear")).toBe(2);
 
   await app.press(SETTINGS);
@@ -427,6 +431,7 @@ test("switches both quota meters and restores the saved choice in a new instance
   expect(app.layout("id:usage-window-5h >> id:usage-segment-0")?.height).toBe(7);
   expect(app.count("id:usage-meter-linear")).toBe(0);
   expect([app.layout(sessionBar), app.layout(weeklyBar)]).toEqual(meterLayouts);
+  expect(app.layout("id:usage-content")).toEqual(contentLayout);
   expect(app.texts()).toContain("84%");
   expect(app.texts()).toContain("8%");
   const partial = "id:usage-window-5h >> id:usage-segment-8";
@@ -461,7 +466,8 @@ test("switches to circular meters with shared usage and restores the selection",
   const app = await openUsage(() => ++requests === 1 ? quotas(16, 92) : quotas(65, 100), "person@example.com");
   await app.reopen();
   await app.waitFor("text:84%");
-  const footer = app.layout("id:usage-account")!;
+  const footer = app.layout(REFRESH)!;
+  expect(app.layout("id:usage-content")?.height).toBe(116);
   await app.press(SETTINGS);
   await app.press("id:usage-style-circular");
   await app.waitUntil(() => storedSettings(app.storage())?.usageStyle === "circular");
@@ -472,7 +478,8 @@ test("switches to circular meters with shared usage and restores the selection",
   expect(app.texts()).toContain("8%");
   expect(app.texts()).toContain("5 小时");
   expect(app.texts()).toContain("7 天");
-  expect(app.layout("id:usage-account")).toEqual(footer);
+  expect(app.layout(REFRESH)).toEqual(footer);
+  expect(app.layout("id:usage-content")?.height).toBe(116);
   const session = app.layout("id:usage-window-5h >> id:usage-meter-circular")!;
   const weekly = app.layout("id:usage-window-7d >> id:usage-meter-circular")!;
   expect(session).toMatchObject({ width: 64, height: 64, clipped: false });
@@ -521,10 +528,13 @@ test("uses default settings on first launch", async () => {
   const email = "person@example.com";
   const app = await openUsage(quotas(16, 38), email);
   await app.reopen();
-  await app.waitFor("id:usage-email");
+  await app.waitFor("text:刚刚更新");
   // 默认额度样式为线性。
   expect(app.count("id:usage-meter-linear")).toBe(2);
   expect(app.count("id:usage-meter-segmented")).toBe(0);
+  expect(app.shows("id:usage-email")).toBe(false);
+  await app.press(SETTINGS);
+  await app.scroll("id:settings-scroll", 120);
   // 默认不模糊账号：展示“模糊账号信息”按钮且邮箱明文可见。
   expect(app.shows(BLUR_ACCOUNT)).toBe(true);
   expect(app.shows(SHOW_ACCOUNT)).toBe(false);
@@ -535,7 +545,9 @@ test("persists account blur and restores it after restart", async () => {
   const email = "person@example.com";
   const app = await openUsage(quotas(16, 38), email);
   await app.reopen();
-  await app.waitFor("id:usage-email");
+  await app.waitFor("text:刚刚更新");
+  await app.press(SETTINGS);
+  await app.scroll("id:settings-scroll", 120);
   expect(app.shows(BLUR_ACCOUNT)).toBe(true);
 
   await app.press(BLUR_ACCOUNT);
@@ -548,6 +560,9 @@ test("persists account blur and restores it after restart", async () => {
 
   const restarted = await openUsage(quotas(16, 38), email, savedStorage);
   await restarted.reopen();
+  await restarted.waitFor("text:刚刚更新");
+  await restarted.press(SETTINGS);
+  await restarted.scroll("id:settings-scroll", 120);
   await restarted.waitFor(SHOW_ACCOUNT);
   expect(restarted.shows(SHOW_ACCOUNT)).toBe(true);
   expect(restarted.texts()).toContain(email);
@@ -565,10 +580,11 @@ test("toggles account blur without changing the text, layout, or usage", async (
   const email = "person@example.com";
   const app = await openUsage(quotas(16, 38), email);
   await app.reopen();
-  await app.waitFor("text:(Plus)");
+  await app.waitFor("text:刚刚更新");
+  await app.press(SETTINGS);
+  await app.scroll("id:settings-scroll", 120);
   const address = app.layout(`text:${email}`);
   const plan = app.layout("text:(Plus)");
-  const updated = app.layout("text:刚刚更新");
 
   expect(app.layout("id:usage-plan")!.x).toBeLessThan(app.layout(BLUR_ACCOUNT)!.x);
   expect(app.viewStyle(BLUR_ACCOUNT)?.backgroundColor).toBeFalsy();
@@ -583,7 +599,6 @@ test("toggles account blur without changing the text, layout, or usage", async (
   expect(app.texts()).toContain("(Plus)");
   expect(app.layout(`text:${email}`)).toEqual(address);
   expect(app.layout("text:(Plus)")).toEqual(plan);
-  expect(app.layout("text:刚刚更新")).toEqual(updated);
   await app.setColorScheme("dark");
   expect(app.shows(SHOW_ACCOUNT)).toBe(true);
 
@@ -597,6 +612,9 @@ test("toggles account blur without changing the text, layout, or usage", async (
 test("shows an email without inventing a missing subscription", async () => {
   const app = await openUsage(EMPTY_USAGE, "person@example.com");
   await app.reopen();
+  await app.waitFor("text:暂无额度数据");
+  await app.press(SETTINGS);
+  await app.scroll("id:settings-scroll", 120);
   await app.waitFor("text:person@example.com");
   expect(app.shows("id:usage-plan")).toBe(false);
 });
@@ -717,15 +735,18 @@ test("switches to gauge without fetching and restores it with missing data", asy
   const app = await openUsage(quotas(16, 92));
   await app.reopen();
   await app.waitFor("text:84%");
-  const footer = app.layout("id:usage-account");
+  const footer = app.layout(REFRESH);
+  expect(app.layout("id:usage-content")?.height).toBe(116);
   await app.press(SETTINGS);
+  await app.scroll("id:settings-scroll", 40);
   expect(app.layout("id:usage-style-gauge")?.clipped).toBe(false);
   await app.press("id:usage-style-gauge");
   await app.waitUntil(() => storedSettings(app.storage())?.usageStyle === "gauge");
   expect(app.shows("id:settings-page")).toBe(false);
   expect(app.requests()).toHaveLength(1);
   expect(app.count("id:usage-meter-gauge")).toBe(2);
-  expect(app.layout("id:usage-account")).toEqual(footer);
+  expect(app.layout(REFRESH)).toEqual(footer);
+  expect(app.layout("id:usage-content")?.height).toBe(116);
   const first = app.layout("id:usage-window-5h >> id:usage-meter-gauge")!;
   const second = app.layout("id:usage-window-7d >> id:usage-meter-gauge")!;
   expect(first).toMatchObject({ width: 64, height: 64, clipped: false });
@@ -814,15 +835,17 @@ test("scrolls settings beneath a fixed header and persists the update switch", a
     .toBe(app.layout("id:update-check")!.y + app.layout("id:update-check")!.height / 2);
   expect(app.accessibility("id:settings-auto-update")?.checked).toBe("false");
   expect(app.accessibility("id:settings-launch-at-login")?.checked).toBe("false");
+  await app.scroll("id:settings-scroll", -40);
   for (const scheme of ["light", "dark"] as const) {
     await app.setColorScheme(scheme);
     expect(app.layout("id:settings-auto-update")?.clipped).toBe(false);
     expect(app.layout("id:settings-launch-at-login")?.clipped).toBe(false);
-    expect(app.layout("id:link-github")?.clipped).toBe(false);
     const scroll = app.layout("id:settings-scroll")!;
     const toggle = app.layout("id:settings-auto-update")!;
     expect(scroll.x + scroll.width - (toggle.x + toggle.width)).toBe(12);
   }
+  await app.scroll("id:settings-scroll", 40);
+  expect(app.layout("id:link-github")?.clipped).toBe(false);
   expect(app.shows("text:相关链接")).toBe(true);
   const linksLabel = app.layout("text:相关链接")!;
   const github = app.layout("id:link-github")!;
@@ -831,6 +854,7 @@ test("scrolls settings beneath a fixed header and persists the update switch", a
   expect(linksLabel.y).toBeGreaterThan(app.layout("text:Yuheng")!.y);
   await app.press("id:link-github");
   expect(app.openedUrls()).toEqual(["https://github.com/llds66/yu-heng"]);
+  await app.scroll("id:settings-scroll", -40);
   await app.press("id:settings-auto-update");
   expect(app.enabled("id:settings-launch-at-login")).toBe(false);
   expect(app.accessibility("id:settings-auto-update")?.checked).toBe("true");

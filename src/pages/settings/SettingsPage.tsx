@@ -1,14 +1,17 @@
-import { appInfo, Image, Scroll, Text, token, View } from "nsh";
+import { appInfo, computed, Image, Scroll, Text, token, View } from "nsh";
 import { Button, Link, Switch, Tooltip } from "nsh/base";
-import type { UsageStyle } from "../../core/types";
+import type { UsageSnapshot, UsageStyle } from "../../core/types";
 import type { Appearance } from "../../stores/settings";
 import type { UpdaterState } from "../../services/updater";
 import arrowLeft from "../../components/icons/arrow-left.svg";
 import sun from "../../components/icons/sun.svg";
 import moon from "../../components/icons/moon.svg";
 import monitor from "../../components/icons/monitor.svg";
+import eye from "../../components/icons/eye.svg";
+import eyeOff from "../../components/icons/eye-off.svg";
 import { PopoverIconButton } from "../../components/ui/PopoverIconButton";
 import { UsageStyleCard } from "./components/UsageStyleCard";
+import { AccountEmail } from "./components/AccountEmail";
 import { useLaunchAtLogin } from "../../composables/useLaunchAtLogin";
 
 // 可选的额度展示样式列表。
@@ -32,12 +35,15 @@ const PROJECT_URL = "https://github.com/llds66/yu-heng";
 // 设置页属性：当前样式、切换回调与返回回调。
 interface SettingsPageProps {
   usageStyle: UsageStyle;
+  account: UsageSnapshot | null;
+  accountBlurred: boolean;
   appearance: Appearance;
   autoUpdate: boolean;
   autoUpdateBusy: boolean;
   autoUpdateError: boolean;
   updaterState: UpdaterState;
   onUsageStyleChange: (style: UsageStyle) => void;
+  onAccountBlurredChange: (blurred: boolean) => void;
   onAppearanceChange: (appearance: Appearance) => void;
   onAutoUpdateChange: (enabled: boolean) => void;
   onCheckUpdate: () => Promise<void>;
@@ -46,10 +52,16 @@ interface SettingsPageProps {
   onBack: () => void;
 }
 
-// 设置页：切换额度展示样式。
+// 设置页：管理外观、账号和应用设置。
 export function SettingsPage(props: SettingsPageProps) {
   const launchAtLogin = useLaunchAtLogin();
   const version = appInfo().version;
+  // 将订阅计划标识转换为展示文案。
+  const plan = computed(() => {
+    const value = props.account?.plan;
+    return value === "free" ? "免费版" : value?.replace(/[_-]+/g, " ")
+      .replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+  });
 
   // 更新操作进行中不允许发起其他操作。
   function updateBusy() {
@@ -124,6 +136,19 @@ export function SettingsPage(props: SettingsPageProps) {
                   ))}
                 </View>
               ))}
+            </View>
+          </View>
+          <View class="h-6 flex-row items-center gap-2" testID="settings-account">
+            <Text class="shrink-0 text-xs font-medium text-muted-foreground">账号</Text>
+            <View class="min-w-0 flex-1 flex-row items-center justify-end gap-2">
+              <View class="min-w-0 shrink flex-row items-center justify-end gap-1" classList={{ "blur-[3px]": props.accountBlurred && !!(props.account?.email || plan()) }} accessibilityElementsHidden={props.accountBlurred && !!(props.account?.email || plan())}>
+                {props.account?.email ? <AccountEmail email={props.account.email} blurred={props.accountBlurred} /> : null}
+                {plan() ? <Text class="max-w-1/2 shrink-0 truncate text-xs text-muted-foreground" testID="usage-plan">{`(${plan()})`}</Text> : null}
+                {!props.account?.email && !plan() ? <Text class="text-xs text-muted-foreground">暂无账号信息</Text> : null}
+              </View>
+              {props.account?.email || plan() ? (
+                <PopoverIconButton src={props.accountBlurred ? eye : eyeOff} label={props.accountBlurred ? "显示账号信息" : "模糊账号信息"} onPress={() => props.onAccountBlurredChange(!props.accountBlurred)} />
+              ) : null}
             </View>
           </View>
           <View class="h-6 flex-row items-center justify-between">

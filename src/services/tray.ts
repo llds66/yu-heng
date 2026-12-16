@@ -10,8 +10,8 @@ import type { TrayLevels } from "../utils/tray-icon";
 import { getUsageWindows } from "../utils/usage-windows";
 import { createPopoverVisibility } from "./popover-visibility";
 
-// 浮窗默认尺寸（宽 280，高 220）。
-export const POPOVER_SIZE: Size = { width: 280, height: 220 };
+// 浮窗默认尺寸（宽 280，高 180）。
+export const POPOVER_SIZE: Size = { width: 280, height: 180 };
 
 // 创建托盘交互：管理浮窗的显示状态、位置与失焦隐藏。
 export function createTray(usage: Accessor<UsageState>, refresh: () => Promise<void>) {
