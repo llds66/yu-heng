@@ -1,15 +1,17 @@
-import { effect, keymap, signal, View } from "nsh";
+import { cleanup, effect, keymap, signal, untracked, View } from "nsh";
 import { currentWindow } from "nsh/desktop";
 import { SettingsPage } from "../pages/settings/SettingsPage";
 import { UsagePage } from "../pages/usage/UsagePage";
 import type { UsageStyle } from "../core/types";
 import type { UsageState } from "../stores/usage";
+import type { Accessor } from "nsh";
 import type { Appearance } from "../stores/settings";
 import type { UpdaterState } from "../services/updater";
 
 // 额度浮窗属性：接收额度状态、展示样式与交互回调。
 interface UsagePopoverProps {
   state: UsageState;
+  usageTransitions: { values: Record<"five-hour" | "weekly" | "thirty-day", Accessor<number>>; setVisible: (visible: boolean) => void };
   usageStyle: UsageStyle;
   accountBlurred: boolean;
   appearance: Appearance;
@@ -33,6 +35,13 @@ export function UsagePopover(props: UsagePopoverProps) {
   const window = currentWindow();
   const now = signal(Date.now());
   const settingsOpen = signal(false);
+
+  // 根据窗口和页面状态显式控制图表入场，不订阅额度或主题变化。
+  effect(() => {
+    const visible = !!window.state()?.visible && !settingsOpen();
+    untracked(() => props.usageTransitions.setVisible(visible));
+  });
+  cleanup(() => props.usageTransitions.setVisible(false));
 
   // Esc 键触发隐藏浮窗。
   keymap.bind("escape", () => props.onHide());
@@ -81,6 +90,7 @@ export function UsagePopover(props: UsagePopoverProps) {
       ) : (
         <UsagePage
           state={props.state}
+          usageTransitions={props.usageTransitions.values}
           usageStyle={props.usageStyle}
           now={now()}
           onRefresh={props.onRefresh}

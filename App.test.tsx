@@ -256,8 +256,8 @@ test("aligns both quota rows as percentage and reset lengths change", async () =
   expect(weekly.percent.x).toBe(session.percent.x);
 
   await app.press(REFRESH);
-  await app.waitFor("text:99.4%");
-  expect(readQuota("5h", "5 小时额度", "99.4%", "4 小时 59 分钟")).toEqual(session);
+  await app.clock!.runFor(600);
+  expect(readQuota("5h", "5 小时额度", "99%", "4 小时 59 分钟")).toEqual(session);
   expect(readQuota("7d", "每周额度，余量低", "8%", "6 天 23 小时")).toEqual(weekly);
 });
 

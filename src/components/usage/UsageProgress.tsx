@@ -8,7 +8,6 @@ import { GaugeMeter } from "./meters/GaugeMeter";
 
 // 剩余百分比低于该阈值时视为余量偏低，使用弱化配色。
 const LOW_QUOTA_PERCENT = 20;
-const percentFormat = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 });
 
 // 单个额度窗口展示属性：周期标签、无障碍标签、样式、窗口数据与当前时间。
 interface UsageProgressProps {
@@ -16,15 +15,24 @@ interface UsageProgressProps {
   accessibilityLabel: string;
   usageStyle: UsageStyle;
   usage?: UsageWindow;
+  animatedValue: number;
   now: number;
 }
 
 // 单个额度窗口：展示进度、剩余百分比与重置倒计时。
 export function UsageProgress(props: UsageProgressProps) {
-  const remaining = () => props.usage?.remainingPercent;
+  const remaining = () => {
+    const value = props.usage?.remainingPercent;
+    return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100 ? props.animatedValue : undefined;
+  };
+  // 使用图形当前值格式化数字，确保两者同步。
+  const displayValue = () => {
+    const value = remaining();
+    return value === undefined ? "—" : `${Math.round(value)}%`;
+  };
   // 判断剩余额度是否偏低，用于切换配色与无障碍提示。
   const lowQuota = () => {
-    const value = remaining();
+    const value = props.usage?.remainingPercent;
     return value !== undefined && value <= LOW_QUOTA_PERCENT;
   };
   // 计算重置倒计时与绝对时间提示文案。
@@ -45,12 +53,12 @@ export function UsageProgress(props: UsageProgressProps) {
           value={remaining()}
           lowQuota={lowQuota()}
           accessibilityLabel={lowQuota() ? `${props.accessibilityLabel}，余量低` : props.accessibilityLabel}
-          displayValue={props.usage ? `${percentFormat.format(props.usage.remainingPercent)}%` : "—"}
+          displayValue={displayValue()}
         /> : <CircularMeter
           value={remaining()}
           lowQuota={lowQuota()}
           accessibilityLabel={lowQuota() ? `${props.accessibilityLabel}，余量低` : props.accessibilityLabel}
-          displayValue={props.usage ? `${percentFormat.format(props.usage.remainingPercent)}%` : "—"}
+          displayValue={displayValue()}
         />}
         {props.usage ? (
           <Text
@@ -77,7 +85,7 @@ export function UsageProgress(props: UsageProgressProps) {
           class="w-12 shrink-0 whitespace-nowrap text-right text-sm leading-5 font-semibold tabular-nums text-popover-foreground"
           classList={{ "text-muted-foreground": remaining() === undefined }}
         >
-          {props.usage ? `${percentFormat.format(props.usage.remainingPercent)}%` : "—"}
+          {displayValue()}
         </Text>
       </View>
       <View class="flex-row items-center gap-2">

@@ -7,10 +7,12 @@ import { createTray, POPOVER_SIZE } from "./src/services/tray";
 import { createUsageService } from "./src/services/usage";
 import { createUpdaterService } from "./src/services/updater";
 import { createSettingsStore } from "./src/stores/settings";
+import { useUsageTransitions } from "./src/composables/useUsageTransitions";
 
 // 应用根组件：初始化额度服务、托盘与展示样式，并渲染额度浮窗。
 function App() {
   const usage = createUsageService(codexProvider);
+  const usageTransitions = useUsageTransitions(() => usage.state().data);
   const tray = createTray(usage.state, usage.refresh);
   const settings = createSettingsStore();
   const updater = createUpdaterService({
@@ -83,6 +85,7 @@ function App() {
     >
       <UsagePopover
         state={usage.state()}
+        usageTransitions={usageTransitions}
         usageStyle={settings.usageStyle()}
         accountBlurred={settings.accountBlurred()}
         appearance={settings.appearance()}

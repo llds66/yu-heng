@@ -1,4 +1,4 @@
-import { Canvas, colorScheme, createAnimatedValue, effect, reduceMotion, Text, View } from "nsh";
+import { Canvas, colorScheme, Text, View } from "nsh";
 import type { MeterProps } from "./UsageMeter";
 
 // 环形计量条接收公共计量数据与已格式化的中心文案。
@@ -9,16 +9,7 @@ interface CircularMeterProps extends MeterProps {
 
 // 绘制额度圆环，进度方向与其他计量条一致，表示剩余额度。
 export function CircularMeter(props: CircularMeterProps) {
-  const sweep = createAnimatedValue((props.value ?? 0) * Math.PI * 2 / 100);
-  const endAngle = sweep.add(-Math.PI / 2);
   const small = () => props.size === "small";
-
-  // 额度变化时平滑更新圆弧；系统要求减少动态效果时立即更新。
-  effect(() => {
-    const target = (props.value ?? 0) * Math.PI * 2 / 100;
-    if (reduceMotion()) sweep.set(target);
-    else void sweep.timing(target, { duration: 250 });
-  });
 
   return (
     <View
@@ -44,7 +35,7 @@ export function CircularMeter(props: CircularMeterProps) {
           if (props.value !== undefined && props.value > 0) {
             cx.strokeStyle = props.lowQuota ? (dark ? "#a3a3a3" : "#666666") : (dark ? "#fafafa" : "#171717");
             cx.beginPath();
-            cx.arc(center, center, radius, -Math.PI / 2, endAngle);
+            cx.arc(center, center, radius, -Math.PI / 2, -Math.PI / 2 + props.value * Math.PI * 2 / 100);
             cx.stroke();
           }
         }}
