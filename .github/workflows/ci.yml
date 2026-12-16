@@ -16,10 +16,10 @@ jobs:
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v4
-      - name: 安装 NSH 0.9.0
+      - name: 安装 NSH 0.10.0
         uses: native-shell/setup-nsh@v1.0.0
         with:
-          version: v0.9.0
+          version: v0.10.0
       - name: 类型检查
         run: nsh check
       - name: 运行测试

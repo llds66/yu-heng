@@ -40,10 +40,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Tag 指向的提交不在 main 历史中' }
           "APP_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
-      - name: 安装 NSH 0.9.0
+      - name: 安装 NSH 0.10.0
         uses: native-shell/setup-nsh@v1.0.0
         with:
-          version: v0.9.0
+          version: v0.10.0
 
       - name: 安装 Inno Setup 6
         shell: pwsh
@@ -89,30 +89,30 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             ${{ github.workspace }}/target
-          key: ${{ runner.os }}-${{ runner.arch }}-nsh-0.9.0-rust-${{ steps.rust.outputs.fingerprint }}-lock-${{ hashFiles('Cargo.lock', '**/Cargo.lock', '.nsh/rust/Cargo.lock') || 'unavailable' }}
+          key: ${{ runner.os }}-${{ runner.arch }}-nsh-0.10.0-rust-${{ steps.rust.outputs.fingerprint }}-lock-${{ hashFiles('Cargo.lock', '**/Cargo.lock', '.nsh/rust/Cargo.lock') || 'unavailable' }}
           restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-nsh-0.9.0-rust-${{ steps.rust.outputs.fingerprint }}-lock-
+            ${{ runner.os }}-${{ runner.arch }}-nsh-0.10.0-rust-${{ steps.rust.outputs.fingerprint }}-lock-
 
       - name: 打包 Windows 应用
         shell: pwsh
         run: |
           $nshBin = (Get-Command nsh.exe -CommandType Application -ErrorAction Stop).Source
           $env:NSH_RUNTIME = Join-Path (Split-Path -Parent (Split-Path -Parent $nshBin)) 'runtime'
-          if (-not (Test-Path -LiteralPath (Join-Path $env:NSH_RUNTIME 'windows\nsh-windows-app.exe') -PathType Leaf)) { throw '找不到 NSH 0.9.0 Windows 预构建 Runtime' }
+          if (-not (Test-Path -LiteralPath (Join-Path $env:NSH_RUNTIME 'windows\nsh-windows-app.exe') -PathType Leaf)) { throw '找不到 NSH 0.10.0 Windows 预构建 Runtime' }
           nsh package --target windows
           if ($LASTEXITCODE -ne 0) { throw 'Windows 应用打包失败' }
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target
 
       - name: 保存 Cargo 缓存
-        if: steps.rust.outputs.available == 'true' && steps.cargo-cache.outputs.cache-matched-key != format('{0}-{1}-nsh-0.9.0-rust-{2}-lock-{3}', runner.os, runner.arch, steps.rust.outputs.fingerprint, hashFiles('Cargo.lock', '**/Cargo.lock', '.nsh/rust/Cargo.lock') || 'unavailable')
+        if: steps.rust.outputs.available == 'true' && steps.cargo-cache.outputs.cache-matched-key != format('{0}-{1}-nsh-0.10.0-rust-{2}-lock-{3}', runner.os, runner.arch, steps.rust.outputs.fingerprint, hashFiles('Cargo.lock', '**/Cargo.lock', '.nsh/rust/Cargo.lock') || 'unavailable')
         uses: actions/cache/save@v4
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             ${{ github.workspace }}/target
-          key: ${{ runner.os }}-${{ runner.arch }}-nsh-0.9.0-rust-${{ steps.rust.outputs.fingerprint }}-lock-${{ hashFiles('Cargo.lock', '**/Cargo.lock', '.nsh/rust/Cargo.lock') || 'unavailable' }}
+          key: ${{ runner.os }}-${{ runner.arch }}-nsh-0.10.0-rust-${{ steps.rust.outputs.fingerprint }}-lock-${{ hashFiles('Cargo.lock', '**/Cargo.lock', '.nsh/rust/Cargo.lock') || 'unavailable' }}
 
       - name: 生成并验证更新清单
         shell: pwsh
