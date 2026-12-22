@@ -1,11 +1,16 @@
-name: CI
+name: 持续集成
 
 on:
   push:
+    branches:
+      - '**'
   pull_request:
 
 permissions:
   contents: read
+
+env:
+  NSH_VERSION: v0.10.1
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref }}
@@ -16,10 +21,10 @@ jobs:
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v4
-      - name: 安装 NSH 0.10.0
+      - name: 安装 NSH
         uses: native-shell/setup-nsh@v1.0.0
         with:
-          version: v0.10.0
+          version: ${{ env.NSH_VERSION }}
       - name: 类型检查
         run: nsh check
       - name: 运行测试
