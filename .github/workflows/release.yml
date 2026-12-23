@@ -22,7 +22,7 @@ jobs:
     needs: validate
     permissions:
       contents: write
-    uses: llds66/nsh-workflows/.github/workflows/release.yml@v1.0.0
+    uses: llds66/nsh-workflows/.github/workflows/release.yml@v1.1.0
     with:
       tag: ${{ inputs.tag || github.ref_name }}
     secrets:

@@ -27,7 +27,7 @@ jobs:
         with:
           ref: ${{ inputs.tag || github.sha }}
       - name: 安装 NSH
-        uses: llds66/nsh-workflows/actions/setup@v1.0.0
+        uses: llds66/nsh-workflows/actions/setup@v1.1.0
       - name: 类型检查
         run: nsh check
       - name: 运行测试
