@@ -2,15 +2,16 @@ name: 持续集成
 
 on:
   push:
-    branches:
-      - '**'
+    branches: ["**"]
   pull_request:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
 
 permissions:
   contents: read
-
-env:
-  NSH_VERSION: v0.10.1
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref }}
@@ -19,13 +20,30 @@ concurrency:
 jobs:
   check:
     runs-on: windows-2025
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
     steps:
       - uses: actions/checkout@v4
-      - name: 安装 NSH
-        uses: native-shell/setup-nsh@v1.0.0
         with:
-          version: ${{ env.NSH_VERSION }}
+          ref: ${{ inputs.tag || github.sha }}
+      - name: 安装 NSH
+        uses: llds66/nsh-workflows/actions/setup@v1.0.0
       - name: 类型检查
         run: nsh check
       - name: 运行测试
         run: nsh test
+      - name: 记录已验证提交
+        if: inputs.tag != ''
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path tested-commit | Out-Null
+          $sha = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { throw '无法读取提交' }
+          [IO.File]::WriteAllText('tested-commit/sha.txt', $sha.Trim(), [Text.UTF8Encoding]::new($false))
+      - name: 上传已验证提交
+        if: inputs.tag != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: tested-commit
+          path: tested-commit/sha.txt
+          if-no-files-found: error
